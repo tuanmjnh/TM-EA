@@ -40,8 +40,12 @@ class PortfolioManager:
             entry = p.get("price_open", 0.0)
             sl = p.get("sl", 0.0)
             vol = p.get("volume", 0.01)
+            pos_type = str(p.get("type", "BUY")).upper()
             if entry > 0 and sl > 0:
-                dist = abs(entry - sl)
+                if "BUY" in pos_type:
+                    dist = max(0.0, entry - sl)
+                else:
+                    dist = max(0.0, sl - entry)
                 # For gold 1 lot = 100 oz -> 1.0 point = 100 USD
                 risk_usd = dist * vol * 100.0
                 total_risk_usd += risk_usd

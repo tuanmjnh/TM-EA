@@ -171,7 +171,7 @@ class ProviderRouter:
         # 1. Committee Chair (Check FIRST as chair prompt embeds debate and specialist summaries)
         if "chủ tịch hội đồng" in lower_prompt or "committee chair" in lower_prompt:
             import re
-            is_sell = "đề xuất: sell" in lower_prompt or "bán" in lower_prompt
+            is_sell = "- đề xuất: sell" in lower_prompt or "đề xuất: sell" in lower_prompt or "direction: -1" in lower_prompt
             verdict = "SELL" if is_sell else "BUY"
 
             sl = 0.0

@@ -48,12 +48,15 @@ class MarketContext(BaseModel):
 
 
 class EASignal(BaseModel):
+    model_config = {"extra": "allow"}
+
     source_ea: str = "TM_GoldSweepScalper"
     setup_name: str = "SweepReversal"
     direction: int = Field(..., description="+1 for BUY, -1 for SELL")
     entry_price: float
     stop_loss: float
     take_profit: float
+    candle_time: str = ""
     proposed_volume: float = 0.01
     reason: str = ""
 

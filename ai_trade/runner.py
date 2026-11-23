@@ -114,8 +114,9 @@ class TradeRunner:
 
         signal, context = setup
 
-        # Deduplicate signals on identical price/time
-        signal_key = f"{signal.source_ea}_{signal.direction}_{signal.entry_price}"
+        # Deduplicate signals on identical candle time
+        candle_id = getattr(signal, "candle_time", "") or f"{signal.entry_price:.1f}"
+        signal_key = f"{signal.source_ea}_{signal.direction}_{candle_id}"
         if self.last_signal_time == signal_key:
             logger.info(f"Setup already processed ({signal_key}). Waiting for next candle.")
             return True

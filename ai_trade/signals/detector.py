@@ -134,6 +134,7 @@ class SignalDetector:
                 entry_price=entry_price,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
+                candle_time=latest.get("time", ""),
                 r_multiple=3.0,
                 technical_score=0.88 if is_london_kz else 0.65
             )
@@ -155,6 +156,7 @@ class SignalDetector:
                 entry_price=entry_price,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
+                candle_time=latest.get("time", ""),
                 r_multiple=3.0,
                 technical_score=0.88 if is_london_kz else 0.65
             )
@@ -195,6 +197,7 @@ class SignalDetector:
                 entry_price=entry_price,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
+                candle_time=latest_h1.get("time", ""),
                 r_multiple=2.0,
                 technical_score=0.82
             )
@@ -215,6 +218,7 @@ class SignalDetector:
                 entry_price=entry_price,
                 stop_loss=stop_loss,
                 take_profit=take_profit,
+                candle_time=latest_h1.get("time", ""),
                 r_multiple=2.0,
                 technical_score=0.82
             )
