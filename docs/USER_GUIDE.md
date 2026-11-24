@@ -263,7 +263,29 @@ Mỗi khi xuất hiện tín hiệu nến (Setup), quy trình sau sẽ diễn ra
 
 ---
 
-### 5.4. Vòng lặp Tự tiến hóa & Tối ưu hóa Tham số (Self-Evolution Engine)
+### 5.4. Quản lý Vị thế Tự động — Auto Break-Even & Trailing Stop (Bảo toàn Vốn)
+
+Để giải quyết bài toán lệnh đang thắng lớn nhưng bị thị trường giật ngược dính SL đầy đủ gây mất vốn (hoặc trader phải canh biểu đồ để chốt tay), `ai_trade/runner.py` tích hợp sẵn **Bộ Quản lý Vị thế Tự động (Active Position Manager)** chạy ngầm mỗi chu kỳ quét:
+
+1. **Cơ chế Dời SL về Hòa vốn (Auto Break-Even / SL to Entry):**
+   - **Ngưỡng kích hoạt (`--be-trigger`):** Mặc định `25.0` points ($2.5 giá vàng).
+   - **Đệm bảo toàn phí (`--be-buffer`):** Mặc định `3.0` points ($0.3 giá vàng).
+   - **Hành vi:** Khi lệnh BUY/SELL có lợi nhuận mở $\ge 25.0$ points, robot tự động gọi `mt5_position_modify` để dời Stop Loss về `Entry + 3.0 pts` (với BUY) hoặc `Entry - 3.0 pts` (với SELL). Lệnh chuyển sang trạng thái **Zero Risk (Rủi ro bằng 0)**, đảm bảo ngay cả khi giá quay đầu cũng có lãi nhẹ bù spread/swap.
+   - **Mở khóa Hạn ngạch Rủi ro (`PortfolioManager`):** Khi SL đã về điểm hòa vốn, mức rủi ro tiềm tàng của lệnh đó tính theo công thức `max(0, Entry - SL)` trở về 0, giải phóng hạn ngạch 2.0% vốn tổng hợp cho phép hệ thống mở thêm vị thế mới mà không bị chặn.
+
+2. **Cơ chế Bám đuôi Khóa Lãi (Trailing Stop):**
+   - **Ngưỡng kích hoạt (`--trail-trigger`):** Mặc định `50.0` points ($5.0 giá vàng).
+   - **Khoảng cách bám đuôi (`--trail-dist`):** Mặc định `25.0` points.
+   - **Hành vi:** Khi giá tiếp tục bứt phá thuận xu hướng đạt lợi nhuận $\ge 50.0$ points, hệ thống tự động tịnh tiến kéo SL bám sát mức giá hiện tại (`Current Price - 25.0 pts` cho BUY hoặc `Current Price + 25.0 pts` cho SELL), khóa dần lợi nhuận trên bàn đàm phán.
+
+- **Tùy chỉnh thông số qua lệnh CLI:**
+  ```powershell
+  python -m ai_trade.runner --mode live --be-trigger 20.0 --be-buffer 2.0 --trail-trigger 40.0 --trail-dist 20.0
+  ```
+
+---
+
+### 5.5. Vòng lặp Tự tiến hóa & Tối ưu hóa Tham số (Self-Evolution Engine)
 
 Hệ thống cho phép AI tự động đột biến tham số chiến lược trong vùng `AI_MUTATION_ZONE`, tự chạy backtest, tự kiểm định Walk-Forward OOS và tự động Rollback nếu hiệu suất suy giảm:
 

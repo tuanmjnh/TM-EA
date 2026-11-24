@@ -5,6 +5,23 @@
 ---
 
 ```yaml
+[2026-11-24] - v5.3 (AUTOMATED BREAKEVEN, TRAILING STOP & SIGNAL DEDUPLICATION)
+Thay doi:
+  - Triển khai Quản lý Vị thế Tự động (Auto Break-Even & Trailing Stop) trong `ai_trade/runner.py`:
+    + Tự động dời Stop Loss về hòa vốn cộng đệm (Entry + Buffer, mặc định 3.0 pts đối với BUY / Entry - Buffer đối với SELL) ngay khi lợi nhuận đạt ngưỡng kích hoạt (mặc định 25.0 pts / $2.5 giá vàng).
+    + Cơ chế Trailing Stop tự động tịnh tiến dời SL theo đà tăng/giảm khi lợi nhuận vượt ngưỡng 50.0 pts (khoảng cách bám đuôi 25.0 pts), bảo toàn tối đa lợi nhuận tích lũy.
+    + Giải phóng ngay hạn ngạch rủi ro (Risk Quota) của `PortfolioManager` khi lệnh đã chuyển về trạng thái Không Rủi ro (Zero Downside Risk), cho phép đón các cơ hội giao dịch tiếp theo mà không bị kẹt hạn mức 2.0% vốn.
+    + Bổ sung tham số dòng lệnh tùy biến: `--be-trigger`, `--be-buffer`, `--trail-trigger`, `--trail-dist`.
+  - Tối ưu hóa Bộ quét Tín hiệu & Chống Spam Lặp (Signal Deduplication):
+    + Bổ sung trường `candle_time` vào `EASignal` trong `ai_trade/core/models.py` và `ai_trade/signals/detector.py` cho cả 2 chiến lược M5 Sweep và H1 Breakout.
+    + Cơ chế khử trùng lặp tín hiệu trong `ai_trade/runner.py` theo mã định danh nến (`strategy:symbol:candle_time`) thay vì mức giá tick dao động, triệt tiêu hoàn toàn hiện tượng triệu tập Hội đồng AI liên tục mỗi 30 giây trên cùng 1 cây nến.
+  - Sửa lỗi logic phân xử của Offline Quant Engine (`ai_trade/core/provider_router.py`):
+    + Khắc phục việc từ khóa `"Tín hiệu bán"` trong hướng dẫn prompt bị nhận diện nhầm khiến lệnh BUY bị gán nhãn SELL.
+  - Chuẩn hóa Bộ kịch bản Vận hành CLI trên Windows:
+    + Bổ sung định dạng `.cmd` song song với `.bat` theo chuẩn `D:\Applications\tm-win-care\CMD CLI`: tích hợp `chcp 65001 >nul`, `PYTHONIOENCODING=utf-8` và `sys.stdout.reconfigure(encoding="utf-8")` loại bỏ triệt để lỗi phân giải ký tự tiếng Việt và lỗi cú pháp cmd.exe.
+  - Mở rộng Bộ kiểm thử Tự động:
+    + Bổ sung `test_runner_auto_breakeven_logic` trong `tests/test_safety_and_signals.py`, nâng tổng số bài kiểm thử lên 15/15 tests PASSED (100%).
+
 [2026-11-20] - v5.2 (PHASE 4 PERFORMANCE DASHBOARD, PORTFOLIO RISK ALLOCATOR & WATCHDOG)
 Thay doi:
   - Hoàn thiện toàn bộ các module của Giai đoạn 4 (Phase 4: Readiness Auditor, Portfolio Risk Management & Watchdog) theo ACTION_PLAN_AI_TRADE.md:

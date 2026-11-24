@@ -28,6 +28,7 @@ from .signals.detector import SignalDetector
 from .bridge.mt5_mcp_server import (
     mt5_status,
     mt5_order_send,
+    mt5_position_modify,
     mt5_symbol_info,
     mt5_positions,
     mt5_account_info
@@ -47,11 +48,19 @@ class TradeRunner:
                  symbol: str = "XAUUSDm",
                  mode: str = "paper",
                  fixed_lot: float = 0.01,
-                 interval: int = 30):
+                 interval: int = 30,
+                 be_trigger_points: float = 25.0,
+                 be_buffer_points: float = 3.0,
+                 trail_trigger_points: float = 50.0,
+                 trail_distance_points: float = 25.0):
         self.symbol = symbol
         self.mode = mode.lower()  # "paper" or "live"
         self.fixed_lot = fixed_lot
         self.interval = interval
+        self.be_trigger_points = be_trigger_points
+        self.be_buffer_points = be_buffer_points
+        self.trail_trigger_points = trail_trigger_points
+        self.trail_distance_points = trail_distance_points
 
         self.orchestrator = AIOrchestrator(
             providers_path="config/ai/providers.json",
@@ -65,6 +74,80 @@ class TradeRunner:
             is_live_probing=(self.mode == "live")
         )
         self.last_signal_time: Optional[str] = None
+
+    def manage_open_positions(self) -> int:
+        """
+        Monitor active positions, move SL to Breakeven when profit >= be_trigger_points,
+        and optionally ratchet trailing stop. Returns count of modified positions.
+        """
+        if self.mode != "live":
+            return 0
+
+        positions = mt5_positions(self.symbol)
+        if not isinstance(positions, list) or (positions and "error" in positions[0]):
+            return 0
+
+        modified_count = 0
+        for p in positions:
+            ticket = p.get("ticket")
+            pos_type = str(p.get("type", "BUY")).upper()
+            entry = p.get("price_open", 0.0)
+            cur_price = p.get("price_current", 0.0)
+            cur_sl = p.get("sl", 0.0)
+            cur_tp = p.get("tp", 0.0)
+
+            if not ticket or entry <= 0 or cur_price <= 0:
+                continue
+
+            # 1. Breakeven & Trailing for BUY
+            if "BUY" in pos_type:
+                profit_pts = cur_price - entry
+                target_be_sl = round(entry + self.be_buffer_points, 3)
+                new_sl = cur_sl
+
+                # Check Breakeven threshold
+                if profit_pts >= self.be_trigger_points and (cur_sl < target_be_sl):
+                    new_sl = target_be_sl
+
+                # Check Trailing Stop threshold (can ratchet beyond breakeven)
+                if self.trail_trigger_points > 0 and profit_pts >= self.trail_trigger_points:
+                    trail_sl = round(cur_price - self.trail_distance_points, 3)
+                    if trail_sl > new_sl:
+                        new_sl = trail_sl
+
+                if new_sl > cur_sl:
+                    res = mt5_position_modify(ticket=ticket, sl=new_sl, tp=cur_tp)
+                    if res.get("success"):
+                        logger.info(f"🛡️ [AUTO BREAKEVEN/TRAIL] Ticket #{ticket} BUY (+{profit_pts:.2f} pts) moved SL: {cur_sl} -> {new_sl} (Zero risk locked!)")
+                        modified_count += 1
+                    else:
+                        logger.warning(f"Failed to modify SL for Ticket #{ticket}: {res.get('error') or res.get('comment')}")
+
+            # 2. Breakeven & Trailing for SELL
+            elif "SELL" in pos_type:
+                profit_pts = entry - cur_price
+                target_be_sl = round(entry - self.be_buffer_points, 3)
+                new_sl = cur_sl
+
+                # Check Breakeven threshold
+                if profit_pts >= self.be_trigger_points and (cur_sl == 0.0 or cur_sl > target_be_sl):
+                    new_sl = target_be_sl
+
+                # Check Trailing Stop threshold (can ratchet beyond breakeven)
+                if self.trail_trigger_points > 0 and profit_pts >= self.trail_trigger_points:
+                    trail_sl = round(cur_price + self.trail_distance_points, 3)
+                    if cur_sl == 0.0 or trail_sl < new_sl:
+                        new_sl = trail_sl
+
+                if (cur_sl == 0.0 and new_sl > 0) or (new_sl < cur_sl):
+                    res = mt5_position_modify(ticket=ticket, sl=new_sl, tp=cur_tp)
+                    if res.get("success"):
+                        logger.info(f"🛡️ [AUTO BREAKEVEN/TRAIL] Ticket #{ticket} SELL (+{profit_pts:.2f} pts) moved SL: {cur_sl} -> {new_sl} (Zero risk locked!)")
+                        modified_count += 1
+                    else:
+                        logger.warning(f"Failed to modify SL for Ticket #{ticket}: {res.get('error') or res.get('comment')}")
+
+        return modified_count
 
     def check_connection(self) -> bool:
         """Verify MT5 terminal is active and accessible."""
@@ -91,7 +174,10 @@ class TradeRunner:
         # Pulse Watchdog
         self.watchdog.pulse(status_label="RUNNING", extra_meta={"symbol": self.symbol, "mode": self.mode})
 
-        # 2. Market Pulse
+        # 2. Manage Active Positions (Auto Breakeven & Trailing Stop)
+        self.manage_open_positions()
+
+        # 3. Market Pulse
         sym_info = mt5_symbol_info(self.symbol)
         if "error" in sym_info:
             logger.warning(f"Failed to fetch quote for {self.symbol}: {sym_info.get('error')}")
@@ -229,6 +315,14 @@ def main():
                         help="Base lot size for trades (default 0.01)")
     parser.add_argument("--interval", type=int, default=30,
                         help="Loop interval in seconds (default 30)")
+    parser.add_argument("--be-trigger", type=float, default=25.0,
+                        help="Profit points threshold to trigger Breakeven SL (default 25.0 pts)")
+    parser.add_argument("--be-buffer", type=float, default=3.0,
+                        help="Buffer points above/below entry for Breakeven SL (default 3.0 pts)")
+    parser.add_argument("--trail-trigger", type=float, default=50.0,
+                        help="Profit points threshold to start trailing stop (default 50.0 pts, 0 to disable)")
+    parser.add_argument("--trail-dist", type=float, default=25.0,
+                        help="Trailing distance in points behind current price (default 25.0 pts)")
     parser.add_argument("--once", action="store_true",
                         help="Run a single evaluation cycle and exit")
     parser.add_argument("--kill", action="store_true",
@@ -246,7 +340,11 @@ def main():
         symbol=args.symbol,
         mode=args.mode,
         fixed_lot=args.lot,
-        interval=args.interval
+        interval=args.interval,
+        be_trigger_points=args.be_trigger,
+        be_buffer_points=args.be_buffer,
+        trail_trigger_points=args.trail_trigger,
+        trail_distance_points=args.trail_dist
     )
 
     if args.once:

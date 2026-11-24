@@ -47,5 +47,70 @@ def test_signal_detector_calculations():
     assert atr > 0.0
 
 
+def test_runner_auto_breakeven_logic(monkeypatch):
+    from ai_trade.runner import TradeRunner
+    runner = TradeRunner(
+        symbol="XAUUSDm",
+        mode="live",
+        be_trigger_points=25.0,
+        be_buffer_points=3.0,
+        trail_trigger_points=50.0,
+        trail_distance_points=25.0
+    )
+
+    mock_positions = [
+        # Position 1: BUY profit = 30 pts (>= 25 trigger), SL is 3570 -> Should move to 3603.0
+        {
+            "ticket": 101,
+            "type": "BUY",
+            "symbol": "XAUUSDm",
+            "price_open": 3600.0,
+            "price_current": 3630.0,
+            "sl": 3570.0,
+            "tp": 3690.0
+        },
+        # Position 2: SELL profit = 10 pts (< 25 trigger) -> Should NOT move
+        {
+            "ticket": 102,
+            "type": "SELL",
+            "symbol": "XAUUSDm",
+            "price_open": 3600.0,
+            "price_current": 3590.0,
+            "sl": 3630.0,
+            "tp": 3540.0
+        },
+        # Position 3: BUY profit = 60 pts (>= 50 trail trigger) -> Should trail to 3660 - 25 = 3635.0
+        {
+            "ticket": 103,
+            "type": "BUY",
+            "symbol": "XAUUSDm",
+            "price_open": 3600.0,
+            "price_current": 3660.0,
+            "sl": 3603.0,
+            "tp": 3720.0
+        }
+    ]
+
+    modified_calls = []
+    def mock_positions_func(symbol=""):
+        return mock_positions
+
+    def mock_modify_func(ticket, sl, tp):
+        modified_calls.append({"ticket": ticket, "sl": sl, "tp": tp})
+        return {"success": True}
+
+    monkeypatch.setattr("ai_trade.runner.mt5_positions", mock_positions_func)
+    monkeypatch.setattr("ai_trade.runner.mt5_position_modify", mock_modify_func)
+
+    count = runner.manage_open_positions()
+    # Position 1 should move to 3603.0, Position 3 should trail to 3635.0
+    assert count == 2
+    assert len(modified_calls) == 2
+    assert modified_calls[0]["ticket"] == 101
+    assert modified_calls[0]["sl"] == 3603.0
+    assert modified_calls[1]["ticket"] == 103
+    assert modified_calls[1]["sl"] == 3635.0
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
