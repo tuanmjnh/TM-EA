@@ -1,0 +1,45 @@
+; TM-EA / TM_GoldSweepScalper - M5 HIGH VOLATILITY REGIME (XAUUSDm)
+; Calibrated for 2026 High-Volatility Regime (XAU Spot ~3,600+, Daily ATR ~60.0 USD, M5 ATR ~2.0 USD)
+; Strategy: London Open Judas Sweep (07:00 - 10:00 GMT), Rare-Fire SMC Setup
+; Design: ATR-proportional buffers to prevent premature stopouts from market noise
+
+Enabled=true
+MagicNumber=777002
+TradeComment=TM_GSS_VOL26
+Entry_TF=0
+
+;--- Timing & Kill-Zones (GMT)
+BrokerGMTOffset=999
+OnlyTradeInKillZones=true
+Enable_LondonKZ=true
+Enable_NYKZ=false
+OneTradePerKillZone=true
+
+;--- Strategy Setups (Calibrated for XAU Spot > 3500)
+Enable_SweepReversal=true
+Sweep_OnlyMajor=false
+Sweep_RR=3.0
+Enable_ORB=false
+ORB_RR=4.0
+Min_Range_ATR=0.75
+Max_Range_ATR=6.0
+
+;--- Risk & Position Sizing
+RiskPercentPerTrade=0.5
+CommissionPerLot=0.0
+Min_Volume=0.01
+Max_Volume=0.50
+
+;--- Risk Guards & Circuit Breakers (Calibrated for Exness Spread ~22-26c)
+Max_Spread_Points=300
+Max_Daily_Loss_Pct=2.0
+Circuit_Breaker_DD_Pct=8.0
+Max_Consec_Losses=3
+Cooldown_Seconds=1800
+
+;--- Trailing & Breakeven (Gated by ATR to prevent premature BE stops)
+Enable_Trailing=false
+Trailing_ATR_Mult=2.0
+Breakeven_ATR_Mult=1.25
+Breakeven_After_Pips=50.0
+Trail_Step_Pips=20.0

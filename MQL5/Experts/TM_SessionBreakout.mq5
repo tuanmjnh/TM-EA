@@ -11,6 +11,7 @@
 #property strict
 
 #include "..\Include\TM_EA\SymbolSpecs.mqh"
+#include "..\Include\TM_EA\TimeService.mqh"
 #include "..\Include\TM_EA\Logger.mqh"
 #include "..\Include\TM_EA\RiskManager.mqh"
 #include "..\Include\TM_EA\TradeExecutor.mqh"
@@ -55,6 +56,7 @@ input double   Max_Range_ATR         = 100.0;  // Range must be <= this * ATR(H1
 // >>> AI_MUTATION_ZONE_END: BREAKOUT_TARGETS <<<
 
 CSymbolSpecs   g_symbol;
+CTimeService   g_time;
 CLogger        g_logger;
 CTradeExecutor g_trade;
 
@@ -70,41 +72,27 @@ double   g_maxDD = 0.0;
 int      g_effectiveOffset = 0;
 
 //+------------------------------------------------------------------+
-//| Get effective broker GMT offset                                  |
+//| Get effective broker GMT offset (delegated to CTimeService)      |
 //+------------------------------------------------------------------+
 int DetectGMTOffset()
 {
-   if(BrokerGMTOffset != 999)
-      return BrokerGMTOffset;
-
-   datetime srv = TimeTradeServer();
-   datetime gmt = TimeGMT();
-   if(srv > 0 && gmt > 0)
-   {
-      int diffSeconds = (int)(srv - gmt);
-      return (int)MathRound((double)diffSeconds / 3600.0);
-   }
-   return 0;
+   return g_time.RefreshOffset();
 }
 
 //+------------------------------------------------------------------+
 //| Convert GMT hour to Broker Server hour                           |
 //+------------------------------------------------------------------+
-int GMTtoServerHour(const int gmtHour, const int offset)
+int GMTtoServerHour(const int gmtHour, const int offset = 0)
 {
-   int h = (gmtHour + offset) % 24;
-   if(h < 0) h += 24;
-   return h;
+   return g_time.GMTtoServerHour(gmtHour);
 }
 
 //+------------------------------------------------------------------+
 //| Convert Broker Server hour to GMT hour                           |
 //+------------------------------------------------------------------+
-int ServerToGMTHour(const int serverHour, const int offset)
+int ServerToGMTHour(const int serverHour, const int offset = 0)
 {
-   int h = (serverHour - offset) % 24;
-   if(h < 0) h += 24;
-   return h;
+   return g_time.ServerToGMTHour(serverHour);
 }
 
 //+------------------------------------------------------------------+
@@ -219,7 +207,8 @@ int OnInit()
    g_peakEquity = AccountInfoDouble(ACCOUNT_EQUITY);
 
    // A1: Auto-detect GMT offset and log startup configuration
-   g_effectiveOffset = DetectGMTOffset();
+   g_time.Init(BrokerGMTOffset);
+   g_effectiveOffset = g_time.GetGMTOffset();
    int rStartSrv = GMTtoServerHour(RangeStartHour, g_effectiveOffset);
    int rEndSrv   = GMTtoServerHour(RangeEndHour, g_effectiveOffset);
    int tStartSrv = GMTtoServerHour(TradeStartHour, g_effectiveOffset);

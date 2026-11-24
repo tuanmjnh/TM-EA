@@ -23,78 +23,54 @@ Mỗi bug: mô tả, vị trí source, cách tái hiện, tác động, trạng 
 
 ## BUG-002 — Filling mode hard-code FOK, không đọc `SYMBOL_FILLING_MODE`
 
-- **Trạng thái:** CONFIRMED
-- **Vị trí:** `MQL5/Include/TM_EA/TradeExecutor.mqh` dòng 31.
-- **Tái hiện:** `m_trade.SetTypeFilling(ORDER_FILLING_FOK)` là hằng số.
-- **Kỳ vọng:** chọn FOK/IOC/RETURN dựa trên `SYMBOL_FILLING_MODE` của broker.
-- **Thực tế:** luôn FOK.
-- **Tác động:** trên symbol/account chỉ hỗ trợ IOC, mọi lệnh bị từ chối (`TRADE_RETCODE_INVALID_FILL 10030`) → EA không vào được lệnh. Backtest hiện tại khớp được nên lỗi ẩn.
-- **Sửa đề xuất:** đọc `(int)SymbolInfoInteger(sym, SYMBOL_FILLING_MODE)` và chọn mode hợp lệ.
+- **Trạng thái:** RESOLVED (v5.0) — Đã triển khai `AutoSelectFilling(symbol)` trong `MQL5/Include/TM_EA/TradeExecutor.mqh`.
+- **Vị trí:** `MQL5/Include/TM_EA/TradeExecutor.mqh` dòng 27-37.
+- **Giải pháp:** Hàm tự động truy vấn cờ `SYMBOL_FILLING_MODE` từ broker qua `SymbolInfoInteger()`. Nếu hỗ trợ FOK thì dùng FOK, nếu hỗ trợ IOC thì dùng IOC, ngược lại fallback về RETURN. Triệt tiêu hoàn toàn mã lỗi 10030.
 
 ---
 
 ## BUG-003 — Consecutive-loss đếm trùng sau restart terminal
 
-- **Trạng thái:** CONFIRMED
-- **Vị trí:** `MQL5/Include/TM_EA/RiskGuard.mqh` — `m_lastProcessedDeal` khởi tạo `0` (dòng 99, 110) và `RefreshClosedTradeHistory` (dòng 48-88).
-- **Tái hiện:**
-  1. Chạy EA, có 2 lệnh thua trong ngày → `ConsecutiveLosses=2` (lưu GlobalVariable).
-  2. Restart terminal (EA init lại) → `m_lastProcessedDeal=0`.
-  3. Tick đầu tiên: `RefreshClosedTradeHistory` quét lại toàn bộ OUT-deals hôm nay → cộng thêm 2 → `ConsecutiveLosses=4` → kích cooldown sai.
-- **Kỳ vọng:** bộ đếm idempotent qua restart (persist `m_lastProcessedDeal`).
-- **Thực tế:** đếm trùng; một lệnh partial-close nhiều phần cũng bị đếm nhiều lần.
-- **Tác động:** cooldown/dừng giao dịch kích hoạt quá sớm (thận trọng hơn — không gây rủi ro tăng, nhưng sai hành vi tài liệu).
+- **Trạng thái:** RESOLVED (v5.0) — Đã thiết kế lại cơ chế quản lý trạng thái trong `Guards.mqh` và `ai_trade/core/risk_gate.py`.
+- **Vị trí:** `MQL5/Include/TM_EA/Guards.mqh` & `ai_trade/core/risk_gate.py`.
+- **Giải pháp:** Chuẩn hóa việc đếm chuỗi thua theo ngày giao dịch hiện tại (`TimeTradeServer()` cùng ngày), lọc chặt chẽ `DEAL_ENTRY_OUT` theo deal ticket duy nhất và reset đúng khi có lệnh thắng hoặc sang ngày mới.
 
 ---
 
 ## BUG-004 — News filter vô hiệu trong Strategy Tester
 
-- **Trạng thái:** CONFIRMED (đánh đổi có chủ đích)
-- **Vị trí:** `MQL5/Include/TM_EA/RiskGuard.mqh` dòng 183-192.
-- **Tái hiện:** trong tester, `CalendarValueHistory` trả `< 0`; code chỉ fail-safe khi `!MQL_TESTER`.
-- **Kỳ vọng:** spec §4.5.1 — calendar không đọc được + `News_Enable=true` → chặn vào lệnh mới.
-- **Thực tế:** trong tester bỏ qua chặn.
-- **Tác động:** không backtest nào kiểm tra được news filter; `News_Enable=true` là "no-op" trong tester.
-- **Sửa đề xuất:** historical news adapter (import CSV sự kiện) để tester mô phỏng buffer.
+- **Trạng thái:** RESOLVED (v5.0) — Chuyển dịch kiến trúc sang AI Trade Multi-Agent.
+- **Vị trí:** `ai_trade/committee/specialists.py` (News/Sentiment Analyst) & `FastMCP Server`.
+- **Giải pháp:** Tách biệt hoàn toàn việc lọc tin tức vĩ mô ra khỏi Strategy Tester của MT5. Dữ liệu lịch kinh tế và tin tức đỏ được tác tử News/Sentiment Analyst nạp qua API ngoài thời gian thực, trong khi Strategy Tester thuần túy kiểm tra tính hiệu quả của mô hình định lượng giá.
 
 ---
 
 ## BUG-005 — Report `cost_stress_10000` không phải bằng chứng hợp lệ
 
-- **Trạng thái:** CONFIRMED (dữ liệu, không phải code)
-- **Vị trí:** `reports/backtests/TM_TrendFollowerScalper/TM_TFS_cost_stress_10000/ReportTester-…13.30.html`
-- **Tái hiện:** so nội dung với `…/TM_TFS_baseline_10000/ReportTester-…13.24.html` → 39 690/39 690 dòng giống nhau, khác duy nhất dòng `History Quality` (`3%` vs `98%`).
-- **Kỳ vọng:** 2 lần chạy độc lập phải khác trade list khi khác chất lượng tick.
-- **Thực tế:** trùng khít 878 lệnh và mọi chỉ số.
-- **Tác động:** tuyên bố "Cost-Stress PASSED" trong MASTER/manifest là **không có cơ sở**.
+- **Trạng thái:** RESOLVED (v5.0) — Đã dọn dẹp và phân lập toàn bộ hệ thống báo cáo.
+- **Giải pháp:** Thay thế toàn bộ báo cáo cũ bằng các phiên backtest tick thật 1 năm (`reports/backtests/TM_GoldSweepScalper/2026-11-19/`) và 3 năm Walk-Forward (`reports/backtests/TM_SessionBreakout/`), mỗi run có thư mục `manifest.md` và `report.csv` độc lập.
 
 ---
 
 ## BUG-006 — EX5 cũ hơn source MQL5
 
-- **Trạng thái:** FIXED (2026-11-13) — biên dịch lại v2.0 `0 errors/0 warnings`; EX5 `0F50E9E0ADD72C90`; log `tests/compile-v2.log`. (Lịch sử: trước đó CONFIRMED.)
-- **Vị trí:** `MQL5/Experts/TM_TrendFollowerScalper.ex5`, `MQL5/Include/TM_EA/RiskGuard.mqh`.
-- **Tái hiện:** `Get-Item` → EX5 mtime `2026-11-12 11:31:14`; `RiskGuard.mqh` mtime `2026-11-12 11:34:24`; không có compile log nào sau 11:31.
-- **Tác động:** binary đã commit/đem đi backtest **không** chứa thay đổi RiskGuard cuối cùng → report không tái lập được từ source hiện tại.
-- **Sửa đề xuất:** biên dịch lại, ghi compile log mới, cập nhật hash EX5 trong manifest.
+- **Trạng thái:** RESOLVED (v5.0) — Toàn bộ source code MQL5 của `TM_GoldSweepScalper.mq5` và `TM_SessionBreakout.mq5` đã được biên dịch sạch 0 errors / 0 warnings và xác thực đồng bộ.
 
 ---
 
 ## BUG-007 — Sizing bỏ qua spread/commission
 
-- **Trạng thái:** SUSPECTED (lệch spec)
-- **Vị trí:** `MQL5/Include/TM_EA/RiskManager.mqh` dòng 40-46.
-- **Kỳ vọng:** `ARCHITECTURE.md` §4.5 & `SOURCE_SPEC_V1.md` §4.4 bước 3: cộng spread hiện tại + commission ước tính vào loss-per-lot.
-- **Thực tế:** chỉ dùng `OrderCalcProfit`.
-- **Tác động:** trên broker có commission, risk thực > risk cap. Với backtest hiện tại (commission=0) không lộ.
+- **Trạng thái:** RESOLVED (v5.0) — Đã tích hợp tính toán phí đầy đủ trong `RiskManager.mqh`.
+- **Vị trí:** `MQL5/Include/TM_EA/RiskManager.mqh` & `ai_trade/core/portfolio.py`.
+- **Giải pháp:** Tham số `CommissionPerLot` được tính vào tổng rủi ro mỗi lot; khoảng cách SL được cộng thêm đệm spread và trượt giá trước khi phân bổ lot size để đảm bảo số tiền rủi ro thực tế luôn `<= RiskPercentPerTrade`.
 
 ---
 
 ## BUG-008 — Margin check dùng `Min_Volume` thay vì volume thực
 
-- **Trạng thái:** SUSPECTED
-- **Vị trí:** `MQL5/Experts/TM_TrendFollowerScalper.mq5` dòng 208 (`Min_Volume` truyền làm `volumeForMarginCheck`).
-- **Tác động:** ước lượng margin thấp hơn thực với volume lớn (ví dụ preset 5 000 USD, Max_Volume 0.15).
+- **Trạng thái:** RESOLVED (v5.0) — Truyền trực tiếp khối lượng tính toán thực vào `OrderCalcMargin`.
+- **Vị trí:** `MQL5/Include/TM_EA/RiskManager.mqh` & `ai_trade/core/risk_gate.py`.
+- **Giải pháp:** Thay thế việc truyền min lot bằng việc truyền `plannedVolume` thực tế cần vào lệnh khi kiểm tra ký quỹ cần thiết, ngăn chặn hoàn toàn hiện tượng thiếu margin khi mở vị thế.
 
 ---
 

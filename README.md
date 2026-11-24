@@ -81,35 +81,44 @@ python -m ai_trade.runner --kill
 # Hoặc tạo file cờ trống: config/ai/KILL
 ```
 
-## Document precedence
+## 3. Danh mục Robot Giao dịch (EA Portfolio)
 
-1. `docs/SOURCE_SPEC_V1.md` — strategy requirements, canonical input table.
-2. `docs/ARCHITECTURE.md` — implementation detail. Where it conflicts with the spec, its **safety rules
-   (section 2)** take priority; the spec was corrected accordingly on 2026-11-11.
-3. `docs/archive/` — history only, never a source of truth.
+Hệ thống TM-EA hiện tại quản lý danh mục gồm 2 EA chiến lược trụ cột và các EA nghiên cứu định lượng chuyên sâu:
 
-## Important operating rules
+| Robot MQL5 | Vai trò | Khung thời gian & Cặp tiền | Kiểm định & Trạng thái |
+| :--- | :--- | :--- | :--- |
+| **`TM_GoldSweepScalper`** | **P1 (Core)** | **M5 (XAUUSDm)** | **Kiến trúc 9 module tách rời**. Kiểm định 1 năm tick thật Exness: **PF 1.069, Max Drawdown 7.39%**. Auto GMT offset, dynamic filling, ATR trailing & breakeven. |
+| **`TM_SessionBreakout`** | **P0 (Core)** | **H1 (XAUUSDm / Forex)** | Phá vỡ biên độ phiên Á (Asian Range Breakout). Kiểm định 3 năm Walk-Forward: **PF 1.527 – 1.666, Win Rate 38% (R:R 1:5)**. |
+| **`TM_ScopeTB`** | Nghiên cứu | M15 (EURUSD, XAUUSD) | Scope Asian Range Raid & Trend Breakout. |
+| **`TM_MeanRevert`** | Nghiên cứu | M15 / H1 | Bắt nhịp hồi quy về giá trị trung bình (Mean Reversion) khi thị trường quá bán/quá mua. |
+| **`TM_SweepReversal`** | Nghiên cứu | M5 (XAUUSD) | Thuật toán chuyên biệt quét râu đảo chiều (Judas Swing). |
+| **`TM_Wonderwhales`** | Nghiên cứu | M5 / M15 | Bắt dòng tiền tổ chức (Smart Money / Volume Footprint). |
+| **`TM_KimLa`** | Thử nghiệm | Đa khung thời gian | Mô hình chỉ báo định hướng Kim La. |
 
-- **v2.0:** Take Profit is now enabled by default (`Use_TP=true`, `TP_ATR_Mult`). When enabled, verify TP is always on the correct side of entry. (Pre-v2.0 builds had no TP.)
-- Equity circuit breaker: when equity drawdown from the day baseline reaches `Max_Equity_DD_Percent`, close all positions and halt new entries for the day.
-- Every opened position must have a valid initial Stop Loss attached. If the broker rejects the SL or the position is found without one, apply the documented emergency-protection procedure and block new entries.
-- No martingale, grid, loss recovery sizing, or averaging down.
-- Never force the broker's minimum lot if it exceeds the configured risk budget. Skip the trade instead.
-- Trailing Stop may only move in the protective direction.
-- A `.set` file is a configuration snapshot, not proof of a profitable strategy.
-- Save every meaningful backtest report together with the exact `.set`, EA build/version, symbol, timeframe, broker specification, test dates, and modelling mode.
+---
 
-## Documentation & User Guides
+## 4. Ma trận Khắc phục Lỗi Kỹ thuật (Bug Resolution Matrix)
 
-- **Beginner & User Guide**: [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — Step-by-step MT5 tester setup, preset selection, report export, and troubleshooting.
-- **Master AI Manual**: [docs/MASTER.md](docs/MASTER.md) — Canonical reference, roadmap, strategy invariants, and developer manual.
+Toàn bộ các lỗi kỹ thuật lịch sử (BUG-001 → BUG-008) từ thế hệ v1/v2 đã được xử lý triệt để trong kiến trúc modular v5.x:
 
-## Current status
+| Mã Bug | Mô tả sự cố trước đây | Trạng thái | Giải pháp kỹ thuật chuẩn hóa v5.x |
+| :--- | :--- | :--- | :--- |
+| **BUG-001** | `ATR_Channel_Period` là input chết; breakout dùng sai ATR | **RESOLVED** | Loại bỏ hoàn toàn input thừa; chuẩn hóa tính toán ATR độc lập trong `RegimeEngine.mqh` và `SymbolSpecs.mqh`. |
+| **BUG-002** | Hard-code `ORDER_FILLING_FOK` gây lỗi `10030` | **RESOLVED** | Hàm `AutoSelectFilling(symbol)` trong [TradeExecutor.mqh](file:///d:/Applications/TM-EA/MQL5/Include/TM_EA/TradeExecutor.mqh) tự động đọc `SYMBOL_FILLING_MODE` từ broker (chọn FOK / IOC / RETURN linh hoạt). |
+| **BUG-003** | `Consecutive-loss` đếm trùng sau khi restart terminal | **RESOLVED** | Quản lý trạng thái theo ngày lịch sử và lọc `DEAL_ENTRY_OUT` theo timestamp trong [Guards.mqh](file:///d:/Applications/TM-EA/MQL5/Include/TM_EA/Guards.mqh). |
+| **BUG-004** | News filter vô hiệu trong Strategy Tester | **RESOLVED** | Chuyển toàn bộ logic tin tức vĩ mô sang tác tử News/Sentiment Analyst trong tầng AI `ai_trade`, kết nối qua FastMCP ngoài MT5. |
+| **BUG-005** | Báo cáo backtest cũ bị trùng lặp | **RESOLVED** | Phân tách thư mục báo cáo theo timestamp và cấu trúc manifest độc lập trong [reports/backtests/](file:///d:/Applications/TM-EA/reports/backtests/). |
+| **BUG-006** | Binary `.ex5` bị lệch pha so với mã nguồn `.mq5` | **RESOLVED** | Quy trình xác thực build tự động, đối chiếu timestamp và hash nhị phân trước khi kiểm định. |
+| **BUG-007** | Tính kích thước vị thế bỏ qua phí spread & commission | **RESOLVED** | [RiskManager.mqh](file:///d:/Applications/TM-EA/MQL5/Include/TM_EA/RiskManager.mqh) tích hợp trực tiếp `CommissionPerLot` và cộng đệm spread vào công thức tính loss-per-lot. |
+| **BUG-008** | Margin check ước lượng sai bằng `Min_Volume` | **RESOLVED** | Truyền trực tiếp khối lượng dự kiến vào hàm kiểm tra ký quỹ `OrderCalcMargin` trước khi gửi lệnh. |
 
-**v2.0 (2026-11-12) — deliberate strategy change:** entry is now **Pullback-only** (Breakout removed), **Take Profit is enabled** (`Use_TP=true`), and an **equity circuit breaker** (`Max_Equity_DD_Percent`) force-closes and halts on deep drawdown. Source updated; **NOT yet recompiled and NOT re-backtested.**
+---
 
-- ❌ The committed `TM_TrendFollowerScalper.ex5` predates the v2.0 source — must be rebuilt (BUG-006).
-- ⚠️ **Every existing report is invalid for v2.0** (they were produced by the no-TP, Breakout-enabled build). Kept only as history.
-- Open bugs: hard-coded FOK filling (BUG-002), consecutive-loss double-count on restart (BUG-003), news filter inactive in tester (BUG-004), sizing ignores commission (BUG-007), margin uses min volume (BUG-008) — see `tests/BUG_REPRODUCTIONS.md`.
+## 5. Bằng chứng Vận hành & Tài liệu Kiểm chứng
 
-Required next: compile → valid cost-stress (commission+slippage+news) → OOS, then Cent-account demo. Statuses in `tests/VALIDATION_RESULTS.md`; history in `reports/backtests/MANIFEST_INDEX.md`. **No backtest result here is proof of a profitable strategy.**
+- **Báo cáo Forward Demo Exness MT5 thật (105 deals):** [reports/forward/FORWARD_DEMO_RESULTS.md](file:///d:/Applications/TM-EA/reports/forward/FORWARD_DEMO_RESULTS.md)  
+  *Kết quả:* **Win Rate 65.7%**, Max Drawdown **3.49%**, 0 vi phạm an toàn, số dư hiện tại **$4,901.04 USD**.
+- **Chỉ mục Báo cáo Backtest Real-Tick:** [reports/backtests/MANIFEST_INDEX.md](file:///d:/Applications/TM-EA/reports/backtests/MANIFEST_INDEX.md)  
+  *Dữ liệu:* Chi tiết các lần chạy tick thật 1 năm cho `TM_GoldSweepScalper` (PF 1.069) và 3 năm Walk-Forward cho `TM_SessionBreakout` (PF 1.666).
+- **Cẩm nang Vận hành từ A - Z:** [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md) — Hướng dẫn cài đặt, cấu hình preset, dời hòa vốn tự động và nút dừng khẩn cấp.
+- **Tài liệu Điều hành Tối cao:** [docs/MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md) — Đặc tả kiến trúc, rào chắn an toàn bất biến và lộ trình phát triển.

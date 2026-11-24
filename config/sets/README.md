@@ -5,12 +5,24 @@ Cấu trúc: **`config/sets/<Tên EA>/<preset>.set`**.
 ```text
 config/sets/
 ├── README.md
-├── TM_TrendFollowerScalper/     # EA trend-following (Pullback + TP + ATR trail)
-├── TM_SessionBreakout/          # EA range-breakout theo phiên (H1/M30/M15)
-└── TM_KimLa/                    # EA khác (preset sẵn có trên máy)
+├── TM_GoldSweepScalper/         # EA P1 Core: M5 London Judas Liquidity Sweep (9-Module)
+├── TM_SessionBreakout/          # EA P0 Core: H1 Asian Range Breakout (Walk-Forward verified)
+├── TM_KimLa/                    # EA nghiên cứu định hướng Kim La
+└── TM_TrendFollowerScalper/     # Kho lưu trữ thế hệ cũ v1/v2
 ```
 
-## TM_SessionBreakout (mới)
+## TM_GoldSweepScalper (P1 Core — Khuyến nghị Vàng M5)
+
+Chiến lược: Quét thanh khoản đỉnh/đáy phiên Á (Judas Liquidity Sweep) tại phiên London (07:00 – 10:00 GMT), 1 lệnh/phiên, R:R 1:3.
+
+| Preset | TF | Đặc tả & Kiểm định | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| `TM_GSS_XAUUSD_M5_BASELINE_v1_0.set` | M5 | **PF 1.069, Max DD 7.39%** (1Y Real Ticks ~85M ticks) | **Chuẩn xác nhận** — London KZ, R:R 3.0, Rare-fire SMC |
+| `TM_GSS_XAUUSD_M5_VOLATILE_REGIME_2026.set` | M5 | Hiệu chỉnh cho thị trường Vàng biến động cao (ATR ~60 USD, Spot > 3500) | **Khuyến nghị cho 2026** — Lọc biên độ ATR 0.75, MaxSpread 300 pts |
+
+---
+
+## TM_SessionBreakout (P0 Core — Khuyến nghị Vàng H1)
 
 Chiến lược: phá range phiên Á (00:00–07:00 server) tại phiên London/NY, 1 lệnh/ngày,
 SL = biên đối diện range, TP = RR × risk, có lọc ADX(H1).

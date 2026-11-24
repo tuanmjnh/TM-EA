@@ -1,9 +1,45 @@
-# Backtest Manifest Index (P3 audit)
+# Backtest Manifest Index (Verified Baselines & Historical Runs)
 
-**Ngày:** 2026-11-13
-Tổng hợp phân loại mọi lần kiểm thử hiện có. Cấu trúc: `<Bot>/<Ngày chạy>/<Cấu hình>/` (mỗi run có `report.csv` + `manifest.md`). Không thay thế report gốc.
+**Cập nhật:** 2026-11-24 | **Kiến trúc:** TM-EA v5.x Modular MQL5 & Multi-Agent AI  
+Tổng hợp và phân loại toàn bộ các kết quả kiểm định Strategy Tester trên dữ liệu tick thật (Model=4 Real Ticks Exness).
 
-> ⚠️ **v2.0 (2026-11-12):** tất cả run dưới đây được tạo bởi build **trước v2.0** (no-TP, có Breakout). Sau khi đổi sang **Pullback-only + Take Profit + circuit breaker**, **mọi report này vô hiệu cho v2.0** và chỉ còn giá trị lịch sử. Cần chạy lại toàn bộ (cost-stress + OOS) sau khi compile.
+---
+
+## 1. CÁC CHIẾN LƯỢC TRỤ CỘT ĐÃ XÁC NHẬN (VERIFIED PRODUCTION BASELINES)
+
+### A. `TM_GoldSweepScalper` (P1 Core — M5 London Judas Liquidity Sweep)
+- **Tài liệu đặc tả:** [docs/specs/SPEC_GOLD_SCALPER.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_GOLD_SCALPER.md)
+- **Kiến trúc:** 9 module chuẩn hóa (`TimeService`, `RegimeEngine`, `LiquidityMap`, `RiskManager`, `TradeExecutor`...).
+- **Báo cáo chi tiết:** [reports/backtests/TM_GoldSweepScalper/2026-11-19/gss_london_1y_real/manifest.md](file:///d:/Applications/TM-EA/reports/backtests/TM_GoldSweepScalper/2026-11-19/gss_london_1y_real/manifest.md)
+- **Tệp kết quả:** [reports/backtests/TM_GoldSweepScalper/2026-11-19/gss_london_1y_real/report.csv](file:///d:/Applications/TM-EA/reports/backtests/TM_GoldSweepScalper/2026-11-19/gss_london_1y_real/report.csv)
+
+| Symbol | Khung thời gian | Dữ liệu kiểm định | Mô hình Tick | Net Profit | Profit Factor (PF) | Max Drawdown | Số lệnh |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **XAUUSDm** | **M5 (Entry) / H1 (Regime)** | **1 Năm (2025.08 - 2026.07)** | **Model=4 (~85M Real Ticks Exness)** | **+$177.68 USD** | **1.069** | **7.39%** ($400.99) | 158 lệnh (~13 lệnh/tháng) |
+
+*Đặc tính cốt lõi:* Tần suất giao dịch chọn lọc (Rare-fire), bắt nhịp quét đỉnh/đáy phiên Á tại London Open Kill-Zone (07:00 – 10:00 GMT), R:R 1:3, kiểm soát sụt giảm vốn cực kỳ chặt chẽ (7.39%).
+
+---
+
+### B. `TM_SessionBreakout` (P0 Core — H1 Asian Range Breakout)
+- **Tài liệu nghiên cứu:** [reports/backtests/TM_SessionBreakout/SB_RESEARCH.md](file:///d:/Applications/TM-EA/reports/backtests/TM_SessionBreakout/SB_RESEARCH.md)
+- **Tệp dữ liệu:** [reports/backtests/_sb/TM_SB_H1_3Y_REAL.csv](file:///d:/Applications/TM-EA/reports/backtests/_sb/TM_SB_H1_3Y_REAL.csv)
+
+| Cấu hình | Khung thời gian | Dữ liệu kiểm định | Mô hình Tick | Net Profit | Profit Factor (PF) | Max Drawdown | Số lệnh |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ADX20 + RR5** | **H1 (XAUUSDm)** | **3 Năm (2023.11 - 2026.10)** | **Model=4 Real Ticks** | **+$2,694.84 USD** | **1.665** | **7.9%** | 111 lệnh |
+| **RR6** | **H1 (XAUUSDm)** | **3 Năm (2023.11 - 2026.10)** | **Model=4 Real Ticks** | **+$2,286.81 USD** | **1.578** | **8.7%** | 99 lệnh |
+
+*Kiểm định Walk-Forward OOS (RR5, 3 cửa sổ 1 năm độc lập):*
+- Cửa sổ W1 (2023.11 – 2024.10): PF 0.849 (giai đoạn vàng sideway)
+- Cửa sổ W2 (2024.11 – 2025.10): PF **2.023**, Net +$1,037.41 USD
+- Cửa sổ W3 (2025.11 – 2026.10): PF **1.763**, Net +$1,125.07 USD
+
+---
+
+## 2. KHO LƯU TRỮ LỊCH SỬ THẾ HỆ CŨ (ARCHIVED LEGACY V2.0 RUNS)
+
+> ⚠️ Các lượt chạy dưới đây thuộc về thế hệ cũ `TM_TrendFollowerScalper v2.0` (tháng 11/2026). Đã được lưu trữ để làm đối chứng lịch sử và không áp dụng cho hệ thống v5.x hiện hành.
 
 ## v2.0 runs (2026-11-13) — `TM_TrendFollowerScalper/2026-11-13/`
 
