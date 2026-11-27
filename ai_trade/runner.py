@@ -74,6 +74,7 @@ class TradeRunner:
             is_live_probing=(self.mode == "live")
         )
         self.last_signal_time: Optional[str] = None
+        self.processed_candles: set = set()
 
     def manage_open_positions(self) -> int:
         """
@@ -200,12 +201,17 @@ class TradeRunner:
 
         signal, context = setup
 
-        # Deduplicate signals on identical candle time
+        # Deduplicate signals on identical candle time (Prevent flip-flop spam within same bar)
         candle_id = getattr(signal, "candle_time", "") or f"{signal.entry_price:.1f}"
-        signal_key = f"{signal.source_ea}_{signal.direction}_{candle_id}"
-        if self.last_signal_time == signal_key:
-            logger.info(f"Setup already processed ({signal_key}). Waiting for next candle.")
+        candle_key = f"{signal.source_ea}_{candle_id}"
+        if candle_key in self.processed_candles:
+            logger.info(f"Candle already evaluated for {signal.source_ea} ({candle_id}). Waiting for next bar.")
             return True
+
+        # Mark candle as evaluated
+        self.processed_candles.add(candle_key)
+        if len(self.processed_candles) > 1000:
+            self.processed_candles.pop()
 
         logger.info("=" * 60)
         logger.info(f"🎯 NEW SETUP DETECTED: {signal.source_ea} ({signal.setup_name})")
@@ -222,7 +228,6 @@ class TradeRunner:
         # 5. RiskGate Check
         if not decision.validation.passed:
             logger.warning(f"❌ BLOCKED BY HARD RISKGATE: {decision.validation.reason} ({decision.validation.violations})")
-            self.last_signal_time = signal_key
             return True
 
         # Check Actionable Verdicts
@@ -233,7 +238,6 @@ class TradeRunner:
 
         if not is_actionable:
             logger.info("⏸️ Committee decided to HOLD/CANCEL. No trade executed.")
-            self.last_signal_time = signal_key
             return True
 
         # 6. Portfolio Capacity & Dynamic Lot Calculation
@@ -245,11 +249,11 @@ class TradeRunner:
         can_open, effective_risk, reason = self.portfolio.can_open_trade(
             strategy_name=signal.source_ea,
             proposed_risk_pct=proposed_risk,
-            open_positions=open_pos
+            open_positions=open_pos,
+            direction=signal.direction
         )
         if not can_open:
             logger.warning(f"❌ BLOCKED BY PORTFOLIO MANAGER: {reason}")
-            self.last_signal_time = signal_key
             return True
 
         # Compute dynamic lot size based on equity, SL distance, and contract size

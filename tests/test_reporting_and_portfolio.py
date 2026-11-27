@@ -56,6 +56,20 @@ def test_portfolio_manager_risk_cap_and_live_probing():
     assert not approved
     assert "Aggregate risk" in reason
 
+    # 4. Anti-Hedging Guard (Cannot open SELL when BUY is open)
+    hedging_positions = [{
+        "ticket": 12345,
+        "type": "BUY",
+        "symbol": "XAUUSDm",
+        "price_open": 3580.0,
+        "sl": 3575.0,
+        "volume": 0.01
+    }]
+    # Attempting to open SELL (direction = -1) must be rejected
+    approved, _, reason = pm.can_open_trade("TM_GoldSweepScalper", 0.25, open_positions=hedging_positions, direction=-1)
+    assert not approved
+    assert "Hedging conflict" in reason
+
 
 def test_system_watchdog_heartbeat():
     with tempfile.TemporaryDirectory() as tmp_dir:

@@ -55,14 +55,23 @@ class PortfolioManager:
     def can_open_trade(self,
                        strategy_name: str,
                        proposed_risk_pct: float,
-                       open_positions: List[Dict[str, Any]]) -> Tuple[bool, float, str]:
+                       open_positions: List[Dict[str, Any]],
+                       direction: int = 0) -> Tuple[bool, float, str]:
         """
         Verify if portfolio has capacity for a new trade:
-        1. Check strategy max active positions.
-        2. Apply live probing multiplier if active.
-        3. Enforce 2.0% aggregate portfolio risk cap.
+        1. Prevent opposite directional hedging on same asset.
+        2. Check strategy max active positions.
+        3. Apply live probing multiplier if active.
+        4. Enforce 2.0% aggregate portfolio risk cap.
         Returns: (approved, effective_risk_pct, reason)
         """
+        # 1. Directional Hedging Conflict Guard
+        if direction != 0:
+            for p in open_positions:
+                pos_type = str(p.get("type", "")).upper()
+                if ("BUY" in pos_type and direction < 0) or ("SELL" in pos_type and direction > 0):
+                    return False, 0.0, f"Hedging conflict: Cannot open {'SELL' if direction < 0 else 'BUY'} trade while opposite {pos_type} position #{p.get('ticket')} is open on {p.get('symbol', 'asset')}"
+
         strat = self.allocations.get(strategy_name)
         if not strat:
             strat = StrategyAllocation(name=strategy_name, weight=0.50, max_active_positions=1)
