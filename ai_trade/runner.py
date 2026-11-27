@@ -73,7 +73,6 @@ class TradeRunner:
             total_equity=5000.0,
             is_live_probing=(self.mode == "live")
         )
-        self.last_signal_time: Optional[str] = None
         self.processed_candles: set = set()
 
     def manage_open_positions(self) -> int:
@@ -289,7 +288,6 @@ class TradeRunner:
         else:
             logger.info(f"📝 [PAPER MODE] Virtual trade recorded: {action_str} {lot_size} lot @ {decision.execution_params.entry_price} (SL: {sl}, TP: {tp}, Effective Risk: {effective_risk:.2f}%)")
 
-        self.last_signal_time = signal_key
         return True
 
     def start_loop(self):
