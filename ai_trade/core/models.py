@@ -59,6 +59,7 @@ class EASignal(BaseModel):
     candle_time: str = ""
     proposed_volume: float = 0.01
     reason: str = ""
+    atr_ref: float = 0.0  # ATR of the signal's own timeframe (0 = fall back to context.atr)
 
 
 class SpecialistReport(BaseModel):

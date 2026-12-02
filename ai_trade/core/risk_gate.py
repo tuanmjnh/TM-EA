@@ -59,10 +59,12 @@ class HardRiskGate:
         if params.suggested_risk_mult < 0.0 or params.suggested_risk_mult > 1.0:
             violations.append(f"RISK_MULT_BOUNDS: Multiplier {params.suggested_risk_mult} must be in [0.0, 1.0]")
 
-        # 6. Minimum Stop Loss Distance (prevent noise stop-outs)
+        # 6. Minimum Stop Loss Distance (prevent noise stop-outs).
+        # Compare against the signal's own timeframe ATR: an M5 SL vs an H1 ATR rejects valid M5 setups.
+        atr_ref = signal.atr_ref if signal.atr_ref > 0.0 else context.atr
         sl_distance = abs(params.entry_price - params.stop_loss)
-        if context.atr > 0.0 and sl_distance < 0.5 * context.atr:
-            violations.append(f"SL_TOO_TIGHT: Distance {sl_distance:.2f} < 0.5 * ATR ({context.atr:.2f})")
+        if atr_ref > 0.0 and sl_distance < 0.5 * atr_ref:
+            violations.append(f"SL_TOO_TIGHT: Distance {sl_distance:.2f} < 0.5 * ATR ({atr_ref:.2f})")
 
         if violations:
             return ValidationResult(

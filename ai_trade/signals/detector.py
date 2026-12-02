@@ -136,7 +136,8 @@ class SignalDetector:
                 take_profit=take_profit,
                 candle_time=latest.get("time", ""),
                 r_multiple=3.0,
-                technical_score=0.88 if is_london_kz else 0.65
+                technical_score=0.88 if is_london_kz else 0.65,
+                atr_ref=atr_m5
             )
             return signal, context
 
@@ -158,7 +159,8 @@ class SignalDetector:
                 take_profit=take_profit,
                 candle_time=latest.get("time", ""),
                 r_multiple=3.0,
-                technical_score=0.88 if is_london_kz else 0.65
+                technical_score=0.88 if is_london_kz else 0.65,
+                atr_ref=atr_m5
             )
             return signal, context
 
@@ -199,7 +201,8 @@ class SignalDetector:
                 take_profit=take_profit,
                 candle_time=latest_h1.get("time", ""),
                 r_multiple=2.0,
-                technical_score=0.82
+                technical_score=0.82,
+                atr_ref=atr_h1
             )
             return signal, context
 
@@ -220,7 +223,8 @@ class SignalDetector:
                 take_profit=take_profit,
                 candle_time=latest_h1.get("time", ""),
                 r_multiple=2.0,
-                technical_score=0.82
+                technical_score=0.82,
+                atr_ref=atr_h1
             )
             return signal, context
 

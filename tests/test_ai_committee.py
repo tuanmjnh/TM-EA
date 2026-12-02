@@ -77,6 +77,18 @@ def test_hard_risk_gate():
         assert res_kill.passed is False
         assert any("KILL_SWITCH_ACTIVE" in v for v in res_kill.violations)
 
+    # 5. SL is judged against the signal's own timeframe ATR, not the H1 context ATR
+    m5_signal = signal.model_copy(update={"atr_ref": 5.0})
+    context_h1_atr = context.model_copy(update={"atr": 18.0})
+    res_tf = gate.validate(m5_signal, valid_params, context_h1_atr)
+    assert res_tf.passed is True, res_tf.violations
+
+    # 6. A genuinely tight SL is still rejected against its own ATR
+    tight_signal = signal.model_copy(update={"atr_ref": 40.0})
+    res_tight = gate.validate(tight_signal, valid_params, context_h1_atr)
+    assert res_tight.passed is False
+    assert any("SL_TOO_TIGHT" in v for v in res_tight.violations)
+
 
 def test_results_database():
     with tempfile.TemporaryDirectory() as tmp_dir:
