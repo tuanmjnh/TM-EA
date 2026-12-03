@@ -4,9 +4,10 @@
 **Chiến lược P0:** `TM_SessionBreakout` (H1 Asian Range Breakout)  
 **Chiến lược P1:** `TM_GoldSweepScalper` (M5 London KZ Judas Liquidity Sweep - 9 module chuẩn hóa, 1Y real-tick profitable baseline PF 1.069, DD 7.39%)  
 **Module AI:** `ai_trade` (Multi-Agent Committee 5 tác tử, Hard RiskGate 6 lớp, FastMCP MT5 Server)  
-**Nền tảng:** MetaTrader 5 (Exness) / MQL5 / Python 3.11+  
+**Nền tảng:** MetaTrader 5 (Exness) / MQL5 / Python 3.11 – 3.14 (Windows x64)  
 **Cẩm nang sử dụng từ A - Z:** [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md)  
-**Tài liệu điều hành tối cao:** [docs/MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md) (v5.0)  
+**Tài liệu điều hành tối cao:** [docs/MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md) (v5.3)  
+**Báo cáo rà soát hệ thống:** [docs/audits/APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md)  
 
 ---
 
@@ -15,7 +16,9 @@
 ```text
 TM-EA/
 ├── README.md
-├── ai_trade/                    # Module Trí tuệ Nhân tạo & Giao tiếp MT5 (Python)
+├── .python-version              # Phiên bản Python mặc định của dự án (3.11) cho auto-detect
+├── ai_trade/                    # Module Trí tuệ Nhân tạo & Giao tiếp MT5 (Python 3.11 - 3.14)
+│   ├── requirements.txt         # Danh sách thư viện Python cần cài đặt
 │   ├── bridge/
 │   │   └── mt5_mcp_server.py    # MetaTrader 5 FastMCP Server (11 tools chuẩn)
 │   ├── committee/               # Hội đồng 5 tác tử (Specialists, Debaters, Chair, Orchestrator)
@@ -52,14 +55,56 @@ TM-EA/
 ├── reports/
 │   ├── backtests/               # Báo cáo kết quả backtest tick thật chi tiết
 │   └── forward/                 # Nhật ký chạy thử nghiệm Demo thực tế
-└── tests/                       # Test suite tự động (Pytest 6/6 tests passed 100%)
+├── scripts/                     # Bộ launcher 1-Click + tự nhận diện Python (.ps1, .cmd, .bat)
+│   ├── setup_env.ps1 / .cmd     # Khởi tạo .venv động & cài đặt ai_trade/requirements.txt
+│   └── _resolve_python.ps1/.cmd # Tự động tìm .venv -> .python-version -> Python Install Manager
+└── tests/                       # Test suite tự động (Pytest: 4 files, 15 test cases)
 ```
 
 ---
 
-## 2. Hướng dẫn Vận hành Nhanh (Quick Start)
+## 2. Cài đặt Môi trường & Thư viện Ban đầu (Initial Setup)
 
-Xem hướng dẫn chi tiết từng bước tại **[docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md)**.
+> ⚠️ **Lưu ý quan trọng về phiên bản Python:** Thư viện `MetaTrader5` trên PyPI hiện chỉ hỗ trợ **Windows 64-bit** với **Python 3.11 – 3.14** (chưa có wheel cho Python 3.15+). Nếu máy đang dùng **Python Install Manager**, các bản Python được quản lý tại `%LOCALAPPDATA%\Python\pythoncore-<ver>-64` (ví dụ `...\pythoncore-3.11-64`).
+
+### Cách 1: Khởi tạo Tự động 1-Click (Khuyên dùng)
+Dự án đã có sẵn file [`.python-version`](file:///d:/Applications/TM-EA/.python-version) (`3.11`) và bộ script tự động nhận diện Python tương thích từ `.venv`, `%LOCALAPPDATA%\TM-EA\.venv`, hoặc Python Install Manager (`py -3.11` / `%LOCALAPPDATA%\Python\pythoncore-3.11-64`):
+
+```powershell
+# Chạy bằng PowerShell tại thư mục gốc D:\Applications\TM-EA\
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_env.ps1
+# Hoặc nhấp đúp: scripts\setup_env.cmd
+```
+*(Nếu ổ/thư mục `D:\Applications\TM-EA` có nhãn `Low Mandatory Level` khiến `ensurepip` / `_ctypes` lỗi khi tạo `.venv` tại chỗ, `setup_env.ps1` sẽ tự động tạo `.venv` tại `%LOCALAPPDATA%\TM-EA\.venv` và các script trong `scripts/` sẽ tự động dùng đường dẫn đó.)*
+
+### Cách 2: Cài đặt Thủ công qua PowerShell
+```powershell
+# 1. Kiểm tra các phiên bản Python Install Manager hiện có (cài 3.11 nếu chưa có: py install 3.11)
+py list
+
+# 2. Tạo môi trường ảo .venv bằng Python 3.11 (hoặc 3.12 / 3.14)
+# (Nếu thư mục .venv cũ bị lỗi đường dẫn Python, xóa trước: Remove-Item -Recurse -Force .venv)
+py -3.11 -m venv .venv
+
+# 3. Kích hoạt môi trường ảo & cài đặt thư viện
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r ai_trade/requirements.txt
+
+# 4. Kiểm tra nhanh & chạy test suite (15 test cases)
+python -c "import MetaTrader5, fastmcp, pydantic; print('Imports OK')"
+pytest -v
+```
+
+> **Cấu hình bản mặc định cho Python Install Manager (Tùy chọn):** Toàn bộ script trong `scripts/` tự động ưu tiên `.venv` -> `.python-version` (`3.11`) -> `3.11..3.14` bất kể bản mặc định toàn cục là `3.15`. Nếu bạn muốn lệnh `python` toàn cục cũng mặc định dùng `3.11`, tạo file `%AppData%\Python\PyManager.json` với nội dung `{"default_tag": "3.11-64"}` rồi chạy `py install --refresh` (hoặc đặt biến môi trường `$env:PYTHON_MANAGER_DEFAULT = "3.11-64"`).
+
+> **Cấu hình API Key (Tùy chọn):** Nếu dùng LLM thật qua OpenAI-compatible endpoint trong [config/ai/providers.json](file:///d:/Applications/TM-EA/config/ai/providers.json), thiết lập `$env:OPENAI_API_KEY` (hoặc `$env:TOKENHARBOR_API_KEY`). Nếu chưa cấu hình API key, hệ thống tự động dùng **Offline Quant Engine** khi chạy Paper Mode.
+
+---
+
+## 3. Hướng dẫn Vận hành Nhanh (Quick Start)
+
+Xem hướng dẫn cài đặt và vận hành chi tiết từng bước tại **[docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md)**. Các file trong `scripts/` tự động nhận diện `.venv` và Python Install Manager (`3.11`–`3.14`); khi chạy thủ công `python -m ...` trong terminal, nhớ kích hoạt `.\.venv\Scripts\Activate.ps1` trước.
 
 ### A. Chạy AI Trade Runner ở Chế độ Paper (Không vào lệnh thật)
 ```powershell
@@ -81,14 +126,14 @@ python -m ai_trade.runner --kill
 # Hoặc tạo file cờ trống: config/ai/KILL
 ```
 
-## 3. Danh mục Robot Giao dịch (EA Portfolio)
+## 4. Danh mục Robot Giao dịch (EA Portfolio)
 
 Hệ thống TM-EA hiện tại quản lý danh mục gồm 2 EA chiến lược trụ cột và các EA nghiên cứu định lượng chuyên sâu:
 
 | Robot MQL5 | Vai trò | Khung thời gian & Cặp tiền | Kiểm định & Trạng thái |
 | :--- | :--- | :--- | :--- |
 | **`TM_GoldSweepScalper`** | **P1 (Core)** | **M5 (XAUUSDm)** | **Kiến trúc 9 module tách rời**. Kiểm định 1 năm tick thật Exness: **PF 1.069, Max Drawdown 7.39%**. Auto GMT offset, dynamic filling, ATR trailing & breakeven. |
-| **`TM_SessionBreakout`** | **P0 (Core)** | **H1 (XAUUSDm / Forex)** | Phá vỡ biên độ phiên Á (Asian Range Breakout). Kiểm định 3 năm Walk-Forward: **PF 1.527 – 1.666, Win Rate 38% (R:R 1:5)**. |
+| **`TM_SessionBreakout`** | **P0 (Core)** | **H1 (XAUUSDm / Forex)** | Phá vỡ biên độ phiên Á (Asian Range Breakout). Kiểm định 3 năm Walk-Forward: **PF 1.527 (bản fix v4.4) – 1.666 (bản gốc), Win Rate ~25.24% (R:R 1:5)**. |
 | **`TM_ScopeTB`** | Nghiên cứu | M15 (EURUSD, XAUUSD) | Scope Asian Range Raid & Trend Breakout. |
 | **`TM_MeanRevert`** | Nghiên cứu | M15 / H1 | Bắt nhịp hồi quy về giá trị trung bình (Mean Reversion) khi thị trường quá bán/quá mua. |
 | **`TM_SweepReversal`** | Nghiên cứu | M5 (XAUUSD) | Thuật toán chuyên biệt quét râu đảo chiều (Judas Swing). |
@@ -97,7 +142,7 @@ Hệ thống TM-EA hiện tại quản lý danh mục gồm 2 EA chiến lược
 
 ---
 
-## 4. Ma trận Khắc phục Lỗi Kỹ thuật (Bug Resolution Matrix)
+## 5. Ma trận Khắc phục Lỗi Kỹ thuật (Bug Resolution Matrix)
 
 Toàn bộ các lỗi kỹ thuật lịch sử (BUG-001 → BUG-008) từ thế hệ v1/v2 đã được xử lý triệt để trong kiến trúc modular v5.x:
 
@@ -114,10 +159,11 @@ Toàn bộ các lỗi kỹ thuật lịch sử (BUG-001 → BUG-008) từ thế 
 
 ---
 
-## 5. Bằng chứng Vận hành & Tài liệu Kiểm chứng
+## 6. Bằng chứng Vận hành & Tài liệu Kiểm chứng
 
-- **Báo cáo Forward Demo Exness MT5 thật (105 deals):** [reports/forward/FORWARD_DEMO_RESULTS.md](file:///d:/Applications/TM-EA/reports/forward/FORWARD_DEMO_RESULTS.md)  
-  *Kết quả:* **Win Rate 65.7%**, Max Drawdown **3.49%**, 0 vi phạm an toàn, số dư hiện tại **$4,901.04 USD**.
+- **Báo cáo Rà soát Toàn diện (2026-12-02):** [docs/audits/APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md) — Đối chiếu thực tế source, SQLite `data/results.db` và các cảnh báo bằng chứng cần xử lý trước khi go-live.
+- **Báo cáo Forward Demo Exness MT5 (105 deals tài khoản):** [reports/forward/FORWARD_DEMO_RESULTS.md](file:///d:/Applications/TM-EA/reports/forward/FORWARD_DEMO_RESULTS.md)  
+  *Lưu ý kiểm định:* Xem mục 3 của [APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md) về việc tách bạch lệnh tài khoản với lệnh AI mở (`decision_id`).
 - **Chỉ mục Báo cáo Backtest Real-Tick:** [reports/backtests/MANIFEST_INDEX.md](file:///d:/Applications/TM-EA/reports/backtests/MANIFEST_INDEX.md)  
   *Dữ liệu:* Chi tiết các lần chạy tick thật 1 năm cho `TM_GoldSweepScalper` (PF 1.069) và 3 năm Walk-Forward cho `TM_SessionBreakout` (PF 1.666).
 - **Cẩm nang Vận hành từ A - Z:** [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md) — Hướng dẫn cài đặt, cấu hình preset, dời hòa vốn tự động và nút dừng khẩn cấp.

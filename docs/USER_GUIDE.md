@@ -1,7 +1,7 @@
 # CẨM NANG HƯỚNG DẪN SỬ DỤNG TM-EA & AI TRADE TỪ A - Z
 
 **Dự án:** TM-EA (Quantitative Scalping & Multi-Agent AI Trade Orchestrator)  
-**Phiên bản tài liệu:** v5.2 | **Cập nhật:** 2026-11-20  
+**Phiên bản tài liệu:** v5.4 | **Cập nhật:** 2026-12-03  
 **Đối tượng:** Người mới bắt đầu, Trader định lượng và Nhà phát triển hệ thống  
 **Tài liệu điều hành tối cao:** [docs/MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md)  
 **Đặc tả hệ thống:** [SPEC_GOLD_SCALPER.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_GOLD_SCALPER.md) | [SPEC_AI_TRADE_MODULE.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_AI_TRADE_MODULE.md)  
@@ -11,6 +11,7 @@
 ## MỤC LỤC
 1. [Giới thiệu Hệ sinh thái TM-EA v5.0](#1-giới-thiệu-hệ-sinh-thái-tm-ea-v50)
 2. [Cấu trúc Thư mục & Vị trí các File Quan trọng](#2-cấu-trúc-thư-mục--vị-trí-các-file-quan-trọng)
+   - [2.5. Cài đặt Môi trường Python & Thư viện Ban đầu](#25-cài-đặt-môi-trường-python--thư-viện-ban-đầu)
 3. [Hướng dẫn Chạy Backtest Robot MQL5 trên MT5](#3-hướng-dẫn-chạy-backtest-robot-mql5-trên-mt5)
    - 3.1. Robot `TM_GoldSweepScalper` (M5 London KZ Judas Sweep)
    - 3.2. Robot `TM_SessionBreakout` (H1 Asian Range Breakout)
@@ -67,7 +68,8 @@ flowchart TD
 
 ```text
 D:\Applications\TM-EA\
-├── ai_trade/                    # Module Trí tuệ Nhân tạo (Python 3.11+)
+├── ai_trade/                    # Module Trí tuệ Nhân tạo (Python 3.11 - 3.14)
+│   ├── requirements.txt         # Danh sách thư viện Python cần cài đặt
 │   ├── bridge/
 │   │   └── mt5_mcp_server.py    # MetaTrader 5 FastMCP Server (11 tools chuẩn)
 │   ├── committee/               # Hội đồng 5 tác tử (Specialists, Debaters, Chair, Orchestrator)
@@ -100,8 +102,106 @@ D:\Applications\TM-EA\
 ├── MQL5/
 │   ├── Experts/                 # Mã nguồn EA MQL5 (.mq5 và .ex5)
 │   └── Include/TM_EA/           # Các module MQL5 tái sử dụng (.mqh)
-└── tests/                       # Bộ kiểm thử tự động (Pytest test suite)
+├── scripts/                     # Bộ launcher 1-Click + tự nhận diện Python (.ps1, .cmd, .bat)
+│   ├── setup_env.ps1 / .cmd     # Khởi tạo .venv động & cài đặt ai_trade/requirements.txt
+│   └── _resolve_python.ps1/.cmd # Bộ phân giải Python động (.venv -> .python-version -> PyManager)
+├── .python-version              # Phiên bản Python mặc định của dự án (3.11)
+└── tests/                       # Bộ kiểm thử tự động (Pytest: 4 files, 15 test cases)
 ```
+
+---
+
+## 2.5. Cài đặt Môi trường Python & Thư viện Ban đầu
+
+Trước khi chạy `ai_trade.runner`, MT5 FastMCP Server, Dashboard hay `pytest`, bạn cần thiết lập đúng phiên bản Python và cài đặt toàn bộ phụ thuộc từ [ai_trade/requirements.txt](file:///d:/Applications/TM-EA/ai_trade/requirements.txt).
+
+### Bước 1: Yêu cầu Hệ thống & Python Install Manager
+- **Hệ điều hành:** Windows 64-bit (`win_amd64`), đã cài đặt **MetaTrader 5 Exness** (`C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe`).
+- **Python:** **Python 3.11 – 3.14 (64-bit)**. Khuyên dùng **Python 3.11** (đã khai báo tại [`.python-version`](file:///d:/Applications/TM-EA/.python-version)).
+  > ⚠️ **Không dùng Python 3.15+:** Gói `MetaTrader5` trên PyPI hiện mới chỉ phát hành wheel nhị phân cho `cp36` đến `cp314` (Python 3.6 – 3.14) và không có source tarball. Cài đặt trên Python 3.15+ sẽ báo lỗi không tìm thấy phiên bản `MetaTrader5`.
+- **Thư mục cài đặt với Python Install Manager (`pymanager`):** Các bản Python được quản lý tập trung tại:
+  - `%LOCALAPPDATA%\Python\pythoncore-3.11-64` *(ví dụ: `C:\Users\<user>\AppData\Local\Python\pythoncore-3.11-64`)*
+  - `%LOCALAPPDATA%\Python\bin` *(thư mục chứa shim `python.exe`, `python3.11.exe`)*
+
+Kiểm tra các bản Python đang có trên máy bằng PowerShell:
+```powershell
+py list
+# Hoặc xem đường dẫn đầy đủ:
+py list -f=table
+```
+Nếu máy chưa có Python 3.11 (chỉ có 3.15+), cài thêm bằng Python Install Manager:
+```powershell
+py install 3.11
+```
+
+### Bước 2: Cơ chế Cấu hình Động Tự nhận diện Bản Mặc định
+Dự án hỗ trợ **tự động phát hiện phiên bản Python phù hợp** (không cần hardcode đường dẫn theo tên người dùng và không bị ảnh hưởng nếu Python toàn cục đang đặt ở `3.15`):
+1. **`TM_EA_PYTHON`** (nếu bạn chủ động chỉ định đường dẫn `python.exe`).
+2. **`.venv\Scripts\python.exe`** (ưu tiên môi trường ảo cục bộ của dự án nếu đã tạo và hoạt động bình thường).
+3. **[`.python-version`](file:///d:/Applications/TM-EA/.python-version)** (`3.11`) -> tự dò `py -3.11`, rồi `%LOCALAPPDATA%\Python\pythoncore-3.11-64\python.exe`.
+4. **Fallback tương thích tự động (`3.11` -> `3.12` -> `3.13` -> `3.14`)** qua Python Install Manager, tự bỏ qua `3.15+`.
+
+*(Tùy chọn toàn cục)* Nếu bạn muốn lệnh `python` gõ trực tiếp ở mọi nơi trên Windows cũng mặc định trỏ về `3.11` thay vì `3.15`, tạo file `%AppData%\Python\PyManager.json` với nội dung:
+```json
+{
+  "default_tag": "3.11-64"
+}
+```
+Sau đó chạy `py install --refresh` (hoặc đặt biến môi trường `$env:PYTHON_MANAGER_DEFAULT = "3.11-64"`).
+
+### Bước 3: Khởi tạo `.venv` & Cài đặt Thư viện
+
+#### Cách A — Chạy Script Tự động 1-Click (Khuyên dùng)
+Mở PowerShell tại `D:\Applications\TM-EA\`:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_env.ps1
+```
+*(Hoặc nhấp đúp `scripts\setup_env.cmd` trong Windows Explorer. Dùng thêm `-ForceRebuild` nếu muốn xóa `.venv` cũ và tạo lại từ đầu, hoặc `-UseLocalAppData` để tạo trực tiếp tại `%LOCALAPPDATA%\TM-EA\.venv`.)*
+
+> ℹ️ **Tự động xử lý lỗi `Low Mandatory Level` trên ổ `D:\Applications`:** Nếu thư mục dự án bị gắn nhãn `Low Mandatory Level` trên Windows khiến `python.exe` bên trong `.\.venv` lỗi nạp DLL `_ctypes`/`_ssl` ngay từ bước `ensurepip`, `setup_env.ps1` sẽ tự động chuyển sang tạo môi trường ảo sạch tại `%LOCALAPPDATA%\TM-EA\.venv`. Toàn bộ script trong `scripts/` tự động nhận diện cả hai vị trí này.
+
+#### Cách B — Thao tác Thủ công
+```powershell
+# Nếu .venv cũ bị lỗi (ví dụ báo "No Python at ...Python311\python.exe"), hãy xóa trước:
+if (Test-Path .venv) { Remove-Item -Recurse -Force .venv }
+
+# Tạo .venv mới với Python 3.11 từ Python Install Manager
+py -3.11 -m venv .venv
+
+# Kích hoạt môi trường ảo
+.\.venv\Scripts\Activate.ps1
+
+# Nâng cấp pip và cài toàn bộ thư viện
+python -m pip install --upgrade pip
+pip install -r ai_trade/requirements.txt
+```
+*(Nếu PowerShell chặn script `Activate.ps1`, chạy một lần: `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`.)*
+
+Các nhóm thư viện trong `ai_trade/requirements.txt` gồm:
+- `MetaTrader5>=5.0.0` (tự kéo kèm `numpy`): Kết nối IPC trực tiếp tới MT5 Terminal.
+- `fastmcp>=2.0.0`: Khung máy chủ FastMCP cho `ai_trade/bridge/mt5_mcp_server.py`.
+- `pydantic>=2.0.0`, `python-dotenv>=1.0.0`: Hợp đồng dữ liệu & nạp biến môi trường.
+- `httpx>=0.25.0`, `aiohttp>=3.9.0`: Giao tiếp HTTP/Async.
+- `pytest>=7.4.0`, `pytest-asyncio>=0.21.0`: Bộ kiểm thử tự động trong `tests/`.
+
+### Bước 4: Cấu hình Biến môi trường (Tùy chọn)
+- **LLM API Key:** Nếu dùng mô hình AI thật trong [config/ai/providers.json](file:///d:/Applications/TM-EA/config/ai/providers.json), đặt biến môi trường `OPENAI_API_KEY` (hoặc `TOKENHARBOR_API_KEY`) trong PowerShell hoặc file `.env`:
+  ```powershell
+  $env:OPENAI_API_KEY = "sk-..."
+  ```
+  Nếu chưa có API key, hệ thống tự động fallback sang **Offline Quant Engine** khi chạy Paper Mode.
+- **Đường dẫn MT5 tùy chỉnh (nếu không cài ở thư mục mặc định):**
+  ```powershell
+  $env:MT5_TERMINAL_PATH = "C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+  $env:MT5_MAX_LOT_CAP = "0.5"
+  ```
+
+### Bước 5: Xác minh sau Cài đặt
+```powershell
+# Kiểm tra qua bộ phân giải động (tự chọn .venv dự án hoặc %LOCALAPPDATA%\TM-EA\.venv)
+powershell -NoProfile -ExecutionPolicy Bypass -Command ". '.\scripts\_resolve_python.ps1'; & $TM_EA_PY --version; & $TM_EA_PY -c 'import MetaTrader5, fastmcp, pydantic; print(\"Core dependencies OK\")'; & $TM_EA_PY -m pytest -v"
+```
+> 💡 **Lưu ý về `scripts/`:** Mọi file trong `scripts/` (`run_paper.*`, `run_live.*`, `run_dashboard.*`, `emergency_stop.*`, `resume_trading.*`) đều đã tích hợp `_resolve_python.ps1` / `_resolve_python.cmd`, nên sẽ **tự động dùng `.venv` (hoặc `%LOCALAPPDATA%\TM-EA\.venv`, hoặc Python 3.11 từ Python Install Manager)** ngay cả khi không kích hoạt thủ công trước.
 
 ---
 
@@ -193,13 +293,14 @@ Module trung tâm `ai_trade.runner` điều phối toàn bộ chu trình thông 
 ### Bộ Kịch bản Vận hành 1-Click (Operational Launcher Suite)
 Để thuận tiện tối đa cho việc vận hành hằng ngày mà không cần nhớ cú pháp câu lệnh dài, hệ thống cung cấp sẵn bộ file script trong thư mục `scripts/`:
 
-| Tên kịch bản | File chạy nhanh (Windows Explorer) | File PowerShell | Chức năng chính |
+| Tên kịch bản | File chạy nhanh (`.cmd` / `.bat`) | File PowerShell | Chức năng chính |
 |---|---|---|---|
-| **Live Forward Demo** | [scripts/run_live.bat](file:///d:/Applications/TM-EA/scripts/run_live.bat) | `scripts/run_live.ps1` | Bật runner giao dịch thật trên Exness Demo (M5 Sweep + H1 Breakout, 0.01 lot, 30s/lần) |
-| **Paper Forward Demo** | [scripts/run_paper.bat](file:///d:/Applications/TM-EA/scripts/run_paper.bat) | `scripts/run_paper.ps1` | Bật runner phân tích ảo, không vào lệnh, lưu đầy đủ bằng chứng vào database |
-| **Go-Live Dashboard** | [scripts/run_dashboard.bat](file:///d:/Applications/TM-EA/scripts/run_dashboard.bat) | `scripts/run_dashboard.ps1` | Tự động đồng bộ lịch sử lệnh từ MT5 và đánh giá 5 Cổng Go-Live |
-| **Emergency Kill-Switch** | [scripts/emergency_stop.bat](file:///d:/Applications/TM-EA/scripts/emergency_stop.bat) | `scripts/emergency_stop.ps1` | Nút dừng khẩn cấp: ngắt AI ngay lập tức và đóng toàn bộ vị thế đang mở bảo vệ vốn |
-| **Resume Trading** | [scripts/resume_trading.bat](file:///d:/Applications/TM-EA/scripts/resume_trading.bat) | `scripts/resume_trading.ps1` | Xóa cờ ngắt khẩn cấp `config/ai/KILL`, đưa hệ thống về trạng thái sẵn sàng |
+| **Setup Environment (1-Click)** | [scripts/setup_env.cmd](file:///d:/Applications/TM-EA/scripts/setup_env.cmd) | `scripts/setup_env.ps1` | Tự động tìm Python 3.11–3.14 từ Python Install Manager, tạo `.venv` và cài `ai_trade/requirements.txt` |
+| **Live Forward Demo** | [scripts/run_live.cmd](file:///d:/Applications/TM-EA/scripts/run_live.cmd) / `.bat` | `scripts/run_live.ps1` | Bật runner giao dịch thật trên Exness Demo (M5 Sweep + H1 Breakout, 0.01 lot, 30s/lần) |
+| **Paper Forward Demo** | [scripts/run_paper.cmd](file:///d:/Applications/TM-EA/scripts/run_paper.cmd) / `.bat` | `scripts/run_paper.ps1` | Bật runner phân tích ảo, không vào lệnh, lưu đầy đủ bằng chứng vào database |
+| **Go-Live Dashboard** | [scripts/run_dashboard.cmd](file:///d:/Applications/TM-EA/scripts/run_dashboard.cmd) / `.bat` | `scripts/run_dashboard.ps1` | Tự động đồng bộ lịch sử lệnh từ MT5 và đánh giá 5 Cổng Go-Live |
+| **Emergency Kill-Switch** | [scripts/emergency_stop.cmd](file:///d:/Applications/TM-EA/scripts/emergency_stop.cmd) / `.bat` | `scripts/emergency_stop.ps1` | Nút dừng khẩn cấp: ngắt AI ngay lập tức và đóng toàn bộ vị thế đang mở bảo vệ vốn |
+| **Resume Trading** | [scripts/resume_trading.cmd](file:///d:/Applications/TM-EA/scripts/resume_trading.cmd) / `.bat` | `scripts/resume_trading.ps1` | Xóa cờ ngắt khẩn cấp `config/ai/KILL`, đưa hệ thống về trạng thái sẵn sàng |
 
 Mở terminal PowerShell tại thư mục dự án `D:\Applications\TM-EA\`:
 
@@ -381,12 +482,14 @@ Toàn bộ quá trình ra quyết định của AI và kết quả giao dịch �
 
 | Hiện tượng | Nguyên nhân | Cách khắc phục triệt để |
 |---|---|---|
-| `MT5 Terminal not connected: False` | Phần mềm MetaTrader 5 chưa được bật trên máy tính. | Mở MetaTrader 5 Exness lên và đăng nhập vào tài khoản trước khi chạy script Python. |
+| `MT5 Terminal not connected: False` / `(-10003, "IPC initialize failed...")` | (1) MT5 chưa mở; (2) `.venv` nằm trong thư mục có nhãn `Low Mandatory Level` nên bị Windows chặn nối Named Pipe tới MT5; hoặc (3) đường dẫn MT5 khác mặc định `MetaTrader 5 EXNESS`. | Mở MT5 Exness trước; xóa `.\.venv` nếu bị gắn `Low Mandatory Level` để `scripts/` tự dùng `%LOCALAPPDATA%\TM-EA\.venv` (đã tự hỗ trợ `C:\Program Files\MetaTrader 5\terminal64.exe` và biến `MT5_TERMINAL_PATH`). |
 | `OrderSend error 10027 (AutoTrading disabled)` | Chưa bật nút cho phép robot đặt lệnh trên MT5. | Trên thanh công cụ MT5, nhấn bật nút **`Algo Trading`** (biểu tượng chuyển sang màu xanh lá). |
 | `Symbol 'XAUUSDm' not found` | Loại tài khoản của bạn dùng ký hiệu khác (ví dụ tài khoản Standard là `XAUUSD`, tài khoản Cent là `XAUUSDc`). | Truyền cờ `--symbol XAUUSD` tương ứng khi chạy lệnh: `python -m ai_trade.runner --symbol XAUUSD`. |
 | `BLOCKED BY HARD RISKGATE: SPREAD_EXCEEDED` | Thị trường ban đêm hoặc lúc ra tin có spread dãn vượt ngưỡng 350 pts. | Đây là tính năng bảo vệ vốn tự động. Hệ thống sẽ tự giao dịch trở lại khi spread co hẹp bình thường. |
 | `BLOCKED BY HARD RISKGATE: KILL_SWITCH_ACTIVE` | Đang tồn tại file cờ ngắt khẩn cấp `config/ai/KILL`. | Xóa file `config/ai/KILL` để mở lại hệ thống. |
-| `ModuleNotFoundError: No module named 'fastmcp'` | Chưa cài đặt thư viện vào Python 3.11. | Chạy lệnh: `pip install fastmcp MetaTrader5 pydantic pytest`. |
+| `ModuleNotFoundError: No module named 'fastmcp'` / `'MetaTrader5'` | Chưa kích hoạt `.venv` hoặc chưa cài đặt đầy đủ gói từ `requirements.txt`. | Kích hoạt `.\.venv\Scripts\Activate.ps1` và chạy `pip install -r ai_trade/requirements.txt`. |
+| `No Python at '...Python311\python.exe'` | `.venv` trỏ tới phiên bản Python 3.11 đã bị gỡ hoặc di chuyển khỏi máy. | Xóa `.venv` cũ và tạo lại bằng Python 3.11–3.14 (`py -3.11 -m venv .venv`), sau đó cài lại `pip install -r ai_trade/requirements.txt`. |
+| `Could not find a version that satisfies the requirement MetaTrader5` | Đang cài bằng Python 3.15+ (PyPI của `MetaTrader5` chỉ hỗ trợ `cp36`–`cp314`). | Cài đặt Python 3.11 hoặc 3.12 (64-bit) và tạo `.venv` mới theo [Mục 2.5](#25-cài-đặt-môi-trường-python--thư-viện-ban-đầu). |
 | Lệnh kiểm thử báo lỗi import DLL `pywintypes` | Xung đột thư viện `pywin32` trên Windows. | Đã được khắc phục trong file `mt5_mcp_server.py` bằng việc ưu tiên import `fastmcp` thuần. |
 
 ---

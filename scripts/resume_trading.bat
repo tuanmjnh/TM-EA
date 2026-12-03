@@ -16,7 +16,8 @@ if exist "config\ai\KILL" (
     echo [INFO] File config\ai\KILL khong ton tai. He thong dang o trang thai binh thuong.
 )
 
-python -c "from ai_trade.core.watchdog import SystemWatchdog; w = SystemWatchdog(); w.pulse('RESUMED', {'action': 'manual_resume'}); print('[OK] Da phat xung nhip Watchdog RESUMED.')"
+call "%~dp0_resolve_python.cmd" || exit /b 1
+"%TM_EA_PY%" -c "from ai_trade.core.watchdog import SystemWatchdog; w = SystemWatchdog(); w.pulse('RESUMED', {'action': 'manual_resume'}); print('[OK] Da phat xung nhip Watchdog RESUMED.')"
 
 echo.
 echo He thong da san sang. Ban co the bat lai runner bang scripts\run_live.bat

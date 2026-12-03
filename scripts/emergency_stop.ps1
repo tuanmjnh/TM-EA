@@ -1,9 +1,10 @@
-# TM-EA AI Trade - Emergency Kill-Switch (Panic Button)
+﻿# TM-EA AI Trade - Emergency Kill-Switch (Panic Button)
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location (Join-Path $ScriptDir "..")
+. (Join-Path $ScriptDir "_resolve_python.ps1")
 
 Write-Host "=================================================================" -ForegroundColor Red
 Write-Host " 🛑 TM-EA AI TRADE — NÚT DỪNG KHẨN CẤP (EMERGENCY KILL-SWITCH)" -ForegroundColor Yellow
@@ -22,7 +23,7 @@ if ($confirm -ne "y") {
 }
 
 Write-Host "`nĐang kích hoạt quy trình ngắt khẩn cấp..." -ForegroundColor Yellow
-python -m ai_trade.runner --kill
+& $TM_EA_PY -m ai_trade.runner --kill
 
 Write-Host "`n=================================================================" -ForegroundColor Green
 Write-Host " ✅ HỆ THỐNG ĐÃ ĐƯỢC NGẮT TOÀN DIỆN VÀ ĐÓNG SẠCH VỊ THẾ BẢO VỆ VỐN." -ForegroundColor Green

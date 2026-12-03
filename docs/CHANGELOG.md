@@ -5,6 +5,31 @@
 ---
 
 ```yaml
+[2026-12-03] - v5.4 (REQUIREMENTS & DOCUMENTATION SYNC)
+Thay doi:
+  - Bổ sung các gói bắt buộc bị thiếu vào `ai_trade/requirements.txt`: `MetaTrader5>=5.0.0` và `fastmcp>=2.0.0` (kèm ghi chú tương thích Windows x64 Python 3.6–3.14; Python 3.15+ chưa có wheel `MetaTrader5`).
+  - Bổ sung `.python-version` (`3.11`), bộ phân giải Python động (`scripts/_resolve_python.ps1`, `scripts/_resolve_python.cmd`) và script khởi tạo 1-click (`scripts/setup_env.ps1`, `scripts/setup_env.cmd`) tương thích **Python Install Manager** (`%LOCALAPPDATA%\Python\pythoncore-<ver>-64`).
+  - Bổ sung tự động nhận diện đường dẫn MT5 trong `ai_trade/bridge/mt5_mcp_server.py` và `ai_trade/evolution/tester_runner.py` (ưu tiên terminal đang chạy, hỗ trợ cả `MetaTrader 5 EXNESS` và `MetaTrader 5`).
+  - Cập nhật `scripts/_resolve_python.*` và `scripts/setup_env.ps1` bỏ qua `.venv` tại chỗ nếu thư mục dự án mang nhãn `Low Mandatory Level` (tránh lỗi Windows chặn kết nối MT5 IPC `-10003`), tự động dùng `%LOCALAPPDATA%\TM-EA\.venv`.
+  - Bổ sung hướng dẫn cài đặt môi trường `.venv`, Python Install Manager và cấu hình bản mặc định vào `README.md` (Mục 2) và `docs/USER_GUIDE.md` (Mục 2.5 + Mục 8 Troubleshooting).
+  - Đồng bộ lại phiên bản tài liệu và số liệu kiểm định giữa `README.md`, `docs/README.md`, `docs/MASTER.md` (v5.3, 15 unit tests trong `tests/`, Win Rate `TM_SessionBreakout` ~25.24% theo manifest, liên kết báo cáo `docs/audits/APP_STATE_REVIEW_2026_12_02.md`).
+Ly do:
+  - `ai_trade/requirements.txt` trước đây thiếu `MetaTrader5` và `fastmcp`, khiến người mới cài đặt không thể chạy `ai_trade.runner` hoặc `mt5_mcp_server.py`.
+  - Hỗ trợ Python Install Manager trên Windows (`%LOCALAPPDATA%\Python\pythoncore-3.11-64`) khi bản mặc định toàn cục là Python 3.15+.
+  - Đồng bộ các điểm lệch tài liệu (doc drift) đã được chỉ ra trong `APP_STATE_REVIEW_2026_12_02.md`.
+File anh huong:
+  - .python-version
+  - ai_trade/requirements.txt
+  - scripts/_resolve_python.ps1, scripts/_resolve_python.cmd
+  - scripts/setup_env.ps1, scripts/setup_env.cmd
+  - scripts/run_paper.*, scripts/run_live.*, scripts/run_dashboard.*, scripts/emergency_stop.*, scripts/resume_trading.*
+  - README.md
+  - docs/USER_GUIDE.md
+  - docs/README.md
+  - docs/MASTER.md
+  - docs/CHANGELOG.md
+Quyet dinh: Giữ nguyên toàn bộ thông số chiến lược & invariants; chỉ cập nhật manifest phụ thuộc và tài liệu vận hành.
+
 [2026-11-24] - v5.3 (AUTOMATED BREAKEVEN, TRAILING STOP & SIGNAL DEDUPLICATION)
 Thay doi:
   - Triển khai Quản lý Vị thế Tự động (Auto Break-Even & Trailing Stop) trong `ai_trade/runner.py`:

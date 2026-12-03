@@ -11,10 +11,20 @@ import tempfile
 from typing import Dict, Any, Optional, Tuple, List
 from pydantic import BaseModel, Field
 
-DEFAULT_TERMINAL_PATH = os.environ.get(
-    "MT5_TERMINAL_PATH",
-    r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
-)
+def _resolve_default_terminal_path() -> str:
+    env_path = os.environ.get("MT5_TERMINAL_PATH", "").strip()
+    if env_path:
+        return env_path
+    for candidate in (
+        r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe",
+        r"C:\Program Files\MetaTrader 5\terminal64.exe",
+    ):
+        if os.path.exists(candidate):
+            return candidate
+    return r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
+
+
+DEFAULT_TERMINAL_PATH = _resolve_default_terminal_path()
 
 
 class BacktestResult(BaseModel):

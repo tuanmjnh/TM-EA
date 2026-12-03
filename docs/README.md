@@ -10,10 +10,10 @@ Các tài liệu điều phối trung tâm được đặt trực tiếp tại t
 
 | Tài liệu | Phiên bản | Mục đích & Phạm vi sử dụng |
 |---|:---:|---|
-| [MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md) | **v5.0 (P0)** | **Tài liệu điều hành tối cao** và cẩm nang vận hành AI. Quy định quy chuẩn coding, invariants rủi ro, thông số canonical và trạng thái các EA. |
-| [CHANGELOG.md](file:///d:/Applications/TM-EA/docs/CHANGELOG.md) | **v5.0** | Toàn bộ nhật ký cập nhật, mã lỗi, quyết định kiến trúc và kết quả kiểm định theo dòng thời gian. |
+| [MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md) | **v5.3 (P0)** | **Tài liệu điều hành tối cao** và cẩm nang vận hành AI. Quy định quy chuẩn coding, invariants rủi ro, thông số canonical và trạng thái các EA. |
+| [CHANGELOG.md](file:///d:/Applications/TM-EA/docs/CHANGELOG.md) | **v5.4** | Toàn bộ nhật ký cập nhật, mã lỗi, quyết định kiến trúc và kết quả kiểm định theo dòng thời gian. |
 | [ARCHITECTURE.md](file:///d:/Applications/TM-EA/docs/ARCHITECTURE.md) | **v4.3** | Kiến trúc kỹ thuật của hệ thống EA, quy chuẩn module MQL5 và các rào chắn bảo vệ vốn (`CGuards`, `CRiskManager`). |
-| [USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md) | **v5.0** | Cẩm nang hướng dẫn sử dụng toàn diện từ A-Z: Backtest MT5, FastMCP Server, AI Trade Orchestrator, Kill-Switch và kết nối Exness. |
+| [USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md) | **v5.4** | Cẩm nang hướng dẫn sử dụng toàn diện từ A-Z: Cài đặt Python & thư viện (`ai_trade/requirements.txt`), Backtest MT5, FastMCP Server, AI Trade Orchestrator, Kill-Switch và kết nối Exness. |
 
 ---
 
@@ -39,6 +39,7 @@ docs/
 * [FORWARD_DEMO_PLAN.md](file:///d:/Applications/TM-EA/docs/plans/FORWARD_DEMO_PLAN.md): Quy trình và Checklist 5 bước vận hành Forward Test trên tài khoản Demo Exness.
 
 ### 2.3 Kiểm định & Báo cáo Phân tích (`docs/audits/`)
+* [APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md): Báo cáo rà soát toàn bộ ứng dụng & đối chiếu dữ liệu thực tế `data/results.db`, doc drift và rủi ro đang mở (2026-12-02).
 * [OPT_TM_EA_FIX.md](file:///d:/Applications/TM-EA/docs/audits/OPT_TM_EA_FIX.md): Báo cáo phân tích gốc giải thích nguyên nhân thất bại của TFS v2.0 và cơ sở dữ liệu để cứu `TM_SessionBreakout`.
 * [TECHNICAL_AUDIT.md](file:///d:/Applications/TM-EA/docs/audits/TECHNICAL_AUDIT.md): Báo cáo kiểm toán kỹ thuật toàn diện (P1 audit: shift, news, filling mode, warmup).
 * [SOURCE_REPORT_CONSISTENCY.md](file:///d:/Applications/TM-EA/docs/audits/SOURCE_REPORT_CONSISTENCY.md): Báo cáo đối chiếu tính nhất quán số liệu giữa MASTER, mã nguồn và kết quả backtest (P0 audit).

@@ -28,7 +28,8 @@ if /i not "%confirm%"=="y" (
 
 echo.
 echo Dang kich hoat ngat khan cap...
-python -m ai_trade.runner --kill
+call "%~dp0_resolve_python.cmd" || exit /b 1
+"%TM_EA_PY%" -m ai_trade.runner --kill
 
 echo.
 echo =================================================================

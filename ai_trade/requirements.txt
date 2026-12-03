@@ -1,6 +1,16 @@
+# Core data validation & environment
 pydantic>=2.0.0
+python-dotenv>=1.0.0
+
+# MetaTrader 5 & FastMCP Server Bridge
+# Note: MetaTrader5 PyPI wheels on Windows x64 support Python 3.6 - 3.14 (Python 3.15+ is not yet supported)
+MetaTrader5>=5.0.0
+fastmcp>=2.0.0
+
+# Async / HTTP clients
 httpx>=0.25.0
 aiohttp>=3.9.0
-python-dotenv>=1.0.0
+
+# Automated testing
 pytest>=7.4.0
 pytest-asyncio>=0.21.0

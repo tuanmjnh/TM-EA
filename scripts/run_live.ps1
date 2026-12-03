@@ -1,4 +1,4 @@
-# TM-EA AI Trade - PowerShell Live Runner
+﻿# TM-EA AI Trade - PowerShell Live Runner
 param (
     [string]$Symbol = "XAUUSDm",
     [double]$Lot = 0.01,
@@ -10,6 +10,7 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location (Join-Path $ScriptDir "..")
+. (Join-Path $ScriptDir "_resolve_python.ps1")
 
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host " 🚀 TM-EA AI TRADE ORCHESTRATOR — LIVE FORWARD DEMO RUNNER (v5.2)" -ForegroundColor Green
@@ -26,4 +27,4 @@ if (Test-Path "config\ai\KILL") {
     exit 1
 }
 
-python -m ai_trade.runner --mode live --symbol $Symbol --lot $Lot --interval $Interval
+& $TM_EA_PY -m ai_trade.runner --mode live --symbol $Symbol --lot $Lot --interval $Interval

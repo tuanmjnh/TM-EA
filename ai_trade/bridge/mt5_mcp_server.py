@@ -20,10 +20,24 @@ except (ImportError, ModuleNotFoundError):
 import MetaTrader5 as mt5  # type: ignore
 
 # Configuration
-DEFAULT_TERMINAL_PATH = os.environ.get(
-    "MT5_TERMINAL_PATH",
-    r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe"
-)
+TERMINAL_PATH_CANDIDATES = [
+    r"C:\Program Files\MetaTrader 5 EXNESS\terminal64.exe",
+    r"C:\Program Files\MetaTrader 5\terminal64.exe",
+]
+
+
+def _resolve_terminal_path() -> Optional[str]:
+    """Return an existing MT5 terminal64.exe path if configured or installed in standard locations."""
+    env_path = os.environ.get("MT5_TERMINAL_PATH", "").strip()
+    if env_path and os.path.exists(env_path):
+        return env_path
+    for candidate in TERMINAL_PATH_CANDIDATES:
+        if os.path.exists(candidate):
+            return candidate
+    return env_path or None
+
+
+DEFAULT_TERMINAL_PATH = _resolve_terminal_path() or TERMINAL_PATH_CANDIDATES[0]
 MAX_LOT_SAFETY_CAP = float(os.environ.get("MT5_MAX_LOT_CAP", "0.5"))
 
 # Initialize FastMCP Server
@@ -32,11 +46,17 @@ mcp = FastMCP("mt5")
 
 def _ensure_connected() -> bool:
     """Ensure connection to MetaTrader 5 terminal."""
-    if not mt5.initialize(path=DEFAULT_TERMINAL_PATH):
-        # Attempt fallback to default path if custom path failed
-        if not mt5.initialize():
-            return False
-    return True
+    # Attach to an already-running terminal first when no explicit override forces a different path
+    env_path = os.environ.get("MT5_TERMINAL_PATH", "").strip()
+    if not env_path and mt5.initialize():
+        return True
+
+    terminal_path = _resolve_terminal_path()
+    if terminal_path and os.path.exists(terminal_path):
+        if mt5.initialize(path=terminal_path):
+            return True
+
+    return bool(mt5.initialize())
 
 
 def _resolve_symbol(symbol: str) -> str:

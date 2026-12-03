@@ -17,7 +17,8 @@ if exist "config\ai\KILL" (
     exit /b 1
 )
 
-python -m ai_trade.runner --mode live --symbol XAUUSDm --lot 0.01 --interval 30
+call "%~dp0_resolve_python.cmd" || exit /b 1
+"%TM_EA_PY%" -m ai_trade.runner --mode live --symbol XAUUSDm --lot 0.01 --interval 30
 
 pause
 endlocal

@@ -6,12 +6,12 @@
 **EA tạm gác (Archived/On Hold):** TM_TrendFollowerScalper v2.0 (thua 6/6, hardcode server hour)  
 **Platform:** MetaTrader 5 / MQL5  
 **Symbol / TF:** XAUUSD (XAUUSDm) / H1 (SB) & M5  
-**Last updated:** 2026-11-20 (v5.2 - Phase 4 Portfolio Risk Allocator, Performance Auditor & Watchdog Complete)  
-**Status:** **v5.2** — **Kích hoạt Bộ công cụ Phân bổ Vốn, Giám sát và Thẩm định Go-Live (Phase 4)**: Hoàn thiện toàn diện 4 giai đoạn của AI Trade Orchestrator: Multi-Agent Committee -> Hard RiskGate -> Live Runner -> Self-Evolution Loop -> Portfolio Manager & Performance Auditor. Tích hợp quản trị tỷ trọng danh mục (60% GSS / 40% SB), trần rủi ro đồng thời <= 2.0%, hệ số rủi ro thăm dò 0.25x, System Watchdog với xung nhịp `config/ai/heartbeat.json`, và Performance Dashboard thẩm định 5 cổng Go-Live ngặt nghèo. Toàn bộ 14/14 unit tests passed 100%. Sẵn sàng vận hành Forward Demo. Mọi tài liệu và báo cáo được đồng bộ tại [docs/README.md](file:///d:/Applications/TM-EA/docs/README.md).
+**Last updated:** 2026-12-03 (v5.3 - Sync docs, initial Python setup & audit links)  
+**Status:** **v5.3** — **Hoàn thiện bộ công cụ AI Trade Orchestrator (Phase 1–4 + v5.3 Auto Break-Even / Trailing Stop / Candle Deduplication)**: Toàn bộ bộ kiểm thử tự động gồm 4 file với 15 unit tests trong `tests/`, đồng bộ tài liệu cài đặt Python 3.11–3.14 (`ai_trade/requirements.txt`) tại [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md), và lưu trữ rà soát trạng thái thực tế tại [docs/audits/APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md). Mọi tài liệu và báo cáo được đồng bộ tại [docs/README.md](file:///d:/Applications/TM-EA/docs/README.md).
 
 > ⚠️ Tài liệu này KHÔNG cam kết lợi nhuận. Mọi số backtest phải đọc kèm mục CAVEATS.  
 > Thứ tự ưu tiên tài liệu: `SOURCE_SPEC_V1.md` > `ARCHITECTURE.md` (mục 2 Safety rules thắng khi xung đột) > `archive/`.  
-> Audit kỹ thuật & bằng chứng: `TECHNICAL_AUDIT.md` (P1), `SOURCE_REPORT_CONSISTENCY.md` (P0), `CHANGELOG.md`.
+> Audit kỹ thuật & bằng chứng: `APP_STATE_REVIEW_2026_12_02.md`, `TECHNICAL_AUDIT.md` (P1), `SOURCE_REPORT_CONSISTENCY.md` (P0), `CHANGELOG.md`.
 
 ---
 
