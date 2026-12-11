@@ -1,13 +1,13 @@
 """
 Portfolio Capital Allocator & Multi-Strategy Risk Manager.
 Manages aggregate portfolio exposure across TM_GoldSweepScalper and TM_SessionBreakout,
-applies conservative Live Probing risk multipliers (0.25x), and enforces the 2.0% aggregate risk cap.
+applies conservative Live Probing risk multipliers (0.25x), and enforces the 20.0% aggregate risk cap.
 """
 from typing import Dict, Any, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 # Invariant Rules
-MAX_AGGREGATE_PORTFOLIO_RISK_PCT = 2.0  # Max total risk open simultaneously across all strategies
+MAX_AGGREGATE_PORTFOLIO_RISK_PCT = 20.0  # Max total risk open simultaneously across all strategies
 DEFAULT_LIVE_PROBING_MULT = 0.25         # 0.25x risk during initial Live probing phase
 
 
@@ -23,10 +23,12 @@ class PortfolioManager:
     def __init__(self,
                  total_equity: float = 5000.0,
                  is_live_probing: bool = False,
-                 max_aggregate_risk_pct: float = MAX_AGGREGATE_PORTFOLIO_RISK_PCT):
+                 max_aggregate_risk_pct: float = MAX_AGGREGATE_PORTFOLIO_RISK_PCT,
+                 allow_hedging: bool = False):
         self.total_equity = total_equity
         self.is_live_probing = is_live_probing
         self.max_aggregate_risk_pct = max_aggregate_risk_pct
+        self.allow_hedging = allow_hedging
 
         self.allocations: Dict[str, StrategyAllocation] = {
             "TM_GoldSweepScalper": StrategyAllocation(name="TM_GoldSweepScalper", weight=0.60, max_active_positions=1),
@@ -59,14 +61,14 @@ class PortfolioManager:
                        direction: int = 0) -> Tuple[bool, float, str]:
         """
         Verify if portfolio has capacity for a new trade:
-        1. Prevent opposite directional hedging on same asset.
+        1. Prevent opposite directional hedging on same asset (unless allow_hedging=True).
         2. Check strategy max active positions.
         3. Apply live probing multiplier if active.
-        4. Enforce 2.0% aggregate portfolio risk cap.
+        4. Enforce 20.0% aggregate portfolio risk cap.
         Returns: (approved, effective_risk_pct, reason)
         """
-        # 1. Directional Hedging Conflict Guard
-        if direction != 0:
+        # 1. Directional Hedging Conflict Guard (enabled by default when allow_hedging=False)
+        if not self.allow_hedging and direction != 0:
             for p in open_positions:
                 pos_type = str(p.get("type", "")).upper()
                 if ("BUY" in pos_type and direction < 0) or ("SELL" in pos_type and direction > 0):

@@ -43,20 +43,20 @@ def test_portfolio_manager_risk_cap_and_live_probing():
     assert approved
     assert eff_risk == 0.25  # Scaled by 0.25x
 
-    # 3. Aggregate Risk Cap (2.0% limit)
-    # Existing open position already risking 1.8%
+    # 3. Aggregate Risk Cap (20.0% limit)
+    # Existing open position risking 19.5%
     mock_open_positions = [{
         "price_open": 3580.0,
-        "sl": 3571.0,  # Dist 9.0
-        "volume": 0.10, # Risk = 9.0 * 0.10 * 100 = $90 = 1.8% of 5000
+        "sl": 3570.25, # Dist 9.75
+        "volume": 1.00, # Risk = 9.75 * 1.00 * 100 = $975 = 19.5% of 5000
         "comment": "TM_GoldSweepScalper"
     }]
-    # A new trade asking for 0.5% risk should be blocked (1.8 + 0.5 = 2.3% > 2.0%)
-    approved, _, reason = pm.can_open_trade("TM_SessionBreakout", 0.5, open_positions=mock_open_positions)
+    # A new trade asking for 0.6% risk should be blocked (19.5 + 0.6 = 20.1% > 20.0%)
+    approved, _, reason = pm.can_open_trade("TM_SessionBreakout", 0.6, open_positions=mock_open_positions)
     assert not approved
     assert "Aggregate risk" in reason
 
-    # 4. Anti-Hedging Guard (Cannot open SELL when BUY is open)
+    # 4. Anti-Hedging Guard Enabled by Default (Cannot open SELL when BUY is open)
     hedging_positions = [{
         "ticket": 12345,
         "type": "BUY",
@@ -65,10 +65,15 @@ def test_portfolio_manager_risk_cap_and_live_probing():
         "sl": 3575.0,
         "volume": 0.01
     }]
-    # Attempting to open SELL (direction = -1) must be rejected
+    # Attempting to open SELL (direction = -1) must be rejected by default (allow_hedging=False)
     approved, _, reason = pm.can_open_trade("TM_GoldSweepScalper", 0.25, open_positions=hedging_positions, direction=-1)
     assert not approved
     assert "Hedging conflict" in reason
+
+    # Opt-in hedging still allows opposite direction when allow_hedging=True
+    pm_hedge = PortfolioManager(total_equity=5000.0, allow_hedging=True)
+    approved, _, reason = pm_hedge.can_open_trade("TM_GoldSweepScalper", 0.25, open_positions=hedging_positions, direction=-1)
+    assert approved
 
 
 def test_system_watchdog_heartbeat():

@@ -1,4 +1,4 @@
-﻿# TM-EA AI Trade - PowerShell Live Runner
+# TM-EA AI Trade - PowerShell Live Runner
 param (
     [string]$Symbol = "XAUUSDm",
     [double]$Lot = 0.01,
@@ -17,7 +17,7 @@ Write-Host " 🚀 TM-EA AI TRADE ORCHESTRATOR — LIVE FORWARD DEMO RUNNER (v5.2
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host " 🎯 Thực thi lệnh trực tiếp vào MT5 Exness Demo Cent" -ForegroundColor White
 Write-Host " 📊 Cặp giao dịch: $Symbol | Lot ban đầu: $Lot | Tần suất quét: ${Interval}s" -ForegroundColor Yellow
-Write-Host " 🛡️ Chốt chặn an toàn: Hard RiskGate 6 lớp, 0.25x Live Probing, Max Risk 2.0%" -ForegroundColor Gray
+Write-Host " 🛡️ Chốt chặn an toàn: Hard RiskGate 6 lớp, 0.25x Live Probing, Max Risk 20.0%" -ForegroundColor Gray
 Write-Host "=================================================================`n" -ForegroundColor Cyan
 
 if (Test-Path "config\ai\KILL") {
