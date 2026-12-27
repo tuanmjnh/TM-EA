@@ -79,8 +79,16 @@ class PortfolioManager:
             strat = StrategyAllocation(name=strategy_name, weight=0.50, max_active_positions=1)
             self.allocations[strategy_name] = strat
 
-        # Check existing positions for this strategy
-        strat_positions = [p for p in open_positions if strategy_name.lower() in p.get("comment", "").lower()]
+        # Check existing positions for this strategy (matches full name or short comment tags GSS_/SB_)
+        tag_aliases = {
+            "tm_goldsweepscalper": ("tm_goldsweepscalper", "gss_"),
+            "tm_sessionbreakout": ("tm_sessionbreakout", "sb_"),
+        }
+        aliases = tag_aliases.get(strategy_name.lower(), (strategy_name.lower(),))
+        strat_positions = [
+            p for p in open_positions
+            if any(alias in str(p.get("comment", "")).lower() for alias in aliases)
+        ]
         if len(strat_positions) >= strat.max_active_positions:
             return False, 0.0, f"Strategy {strategy_name} reached max active position limit ({strat.max_active_positions})"
 

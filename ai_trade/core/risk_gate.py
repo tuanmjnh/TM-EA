@@ -51,9 +51,15 @@ class HardRiskGate:
             if params.take_profit >= params.entry_price:
                 violations.append(f"SELL_TP_INVALID: TP ({params.take_profit}) >= Entry ({params.entry_price})")
 
-        # 4. Spread Filter
-        if context.spread_points > self.max_spread_points:
-            violations.append(f"SPREAD_EXCEEDED: Spread {context.spread_points} > Max {self.max_spread_points}")
+        # 4. Spread Filter (auto-adjusts between 2/4-digit and 3/5-digit brokers)
+        effective_max_spread = self.max_spread_points
+        if context.digits in (2, 4) and effective_max_spread > 50.0:
+            effective_max_spread = effective_max_spread / 10.0
+        elif context.digits in (3, 5) and 0.0 < effective_max_spread <= 50.0:
+            effective_max_spread = effective_max_spread * 10.0
+
+        if context.spread_points > effective_max_spread:
+            violations.append(f"SPREAD_EXCEEDED: Spread {context.spread_points} > Max {effective_max_spread}")
 
         # 5. Risk Multiplier Bounds (0.0 to 1.0)
         if params.suggested_risk_mult < 0.0 or params.suggested_risk_mult > 1.0:

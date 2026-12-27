@@ -40,6 +40,20 @@ def _resolve_terminal_path() -> Optional[str]:
 DEFAULT_TERMINAL_PATH = _resolve_terminal_path() or TERMINAL_PATH_CANDIDATES[0]
 MAX_LOT_SAFETY_CAP = float(os.environ.get("MT5_MAX_LOT_CAP", "0.5"))
 
+
+def set_terminal_path(terminal_path: Optional[str]) -> Optional[str]:
+    """Pin a specific MT5 terminal64.exe path (useful for /portable multi-instance setups)."""
+    if terminal_path and terminal_path.strip():
+        cleaned = terminal_path.strip()
+        if os.environ.get("MT5_TERMINAL_PATH", "").strip() != cleaned:
+            try:
+                mt5.shutdown()
+            except Exception:
+                pass
+            os.environ["MT5_TERMINAL_PATH"] = cleaned
+        return cleaned
+    return _resolve_terminal_path()
+
 # Initialize FastMCP Server
 mcp = FastMCP("mt5")
 
@@ -389,6 +403,7 @@ def mt5_history_deals(days: int = 7, symbol: str = "") -> List[Dict[str, Any]]:
         res.append({
             "ticket": d.ticket,
             "order": d.order,
+            "position_id": getattr(d, "position_id", 0),
             "time": datetime.datetime.fromtimestamp(d.time).strftime("%Y-%m-%d %H:%M:%S"),
             "type": "BUY" if d.type == mt5.DEAL_TYPE_BUY else ("SELL" if d.type == mt5.DEAL_TYPE_SELL else "OTHER"),
             "entry": "IN" if d.entry == mt5.DEAL_ENTRY_IN else ("OUT" if d.entry == mt5.DEAL_ENTRY_OUT else "INOUT"),

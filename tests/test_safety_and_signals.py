@@ -43,6 +43,15 @@ def test_signal_detector_calculations():
     assert high == 3588.0
     assert low == 3572.0
 
+    # Ensure previous day's Asian candles are excluded when latest bar is a newer date
+    mixed_candles = [
+        {"time": "2026-11-19 02:00:00", "open": 3900.0, "high": 3999.0, "low": 3400.0, "close": 3950.0, "tick_volume": 100, "spread": 240}
+    ] + mock_candles
+    high2, low2, valid2 = detector.detect_asian_range(mixed_candles)
+    assert valid2
+    assert high2 == 3588.0
+    assert low2 == 3572.0
+
     atr = detector._calculate_atr(mock_candles, 14)
     assert atr > 0.0
 

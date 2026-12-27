@@ -5,6 +5,45 @@
 ---
 
 ```yaml
+[2026-12-27] - v5.6 (SECURITY, PERFORMANCE, REAL ADX, REBATE HUD & MULTI-MT5 SYNC)
+Thay doi:
+  - Bảo mật (P0): Bổ sung `.env`, `.env.*` (giữ `!.env.example`) vào `.gitignore`.
+  - Đa instance MT5 & Dashboard (P1):
+    + `ai_trade/reporting/dashboard.py`: Bổ sung `--terminal-path`, `--initial-equity`, `--currency` (tự lấy balance & currency từ MT5 khi `--sync`, sửa lỗi DD% cứng trên 5000).
+    + `scripts/run_live.ps1`, `scripts/run_paper.ps1`, `scripts/run_dashboard.ps1`: Hỗ trợ đầy đủ `-TerminalPath`, `-NoAI`, `-FastAI`, `-AllowOffSession`, `-InitialEquity`, `-Currency`.
+  - Hiệu năng AI & Chi phí Token (P1):
+    + `ai_trade/committee/orchestrator.py`: Chạy song song 3 chuyên gia và từng vòng tranh luận bằng `ThreadPoolExecutor`; bổ sung chế độ `fast_ai` (`--fast-ai`, 1 lượt Chủ tịch duy nhất tiết kiệm ~80% token).
+    + `ai_trade/core/provider_router.py`: Đồng bộ rule `spread_ok` trong `_offline_quant_engine` theo `digits` (2/4 vs 3/5 chữ số, tối đa `$0.50`).
+  - Dữ liệu thị trường thật (P1):
+    + `ai_trade/signals/detector.py`: Bổ sung `_calculate_adx(rates, 14)` (Wilder smoothing) tính `ADX(14)` thật từ 45 nến H1 thay cho giá trị cứng `26.5`.
+  - Vận hành `D:\Trading\` & `TM_Equilibrium` (P2):
+    + `MQL5/Experts/TM_Equilibrium.mq5`: Thêm input `InpRebatePerLot` và hiển thị `Est.Rebate` trên HUD chart.
+    + Bổ sung `scripts/sync_trading_instances.ps1` biên dịch & đồng bộ tự động 9 EA + headers vào MT5 chính và toàn bộ 9 instance `D:\Trading\TM_*`.
+Kiem chung:
+  - MetaEditor64: 9/9 EA MQL5 biên dịch `0 errors, 0 warnings`, đồng bộ sang cả MT5 chính và `D:\Trading\TM_*`.
+  - Python `compileall` exit 0; `pytest -v`: 17/17 tests PASSED.
+
+[2026-12-27] - v5.5 (TM_EQUILIBRIUM DUAL-SIDED HARVESTER, BROKER AUTO-DETECTION & DOCS SYNC)
+Thay doi:
+  - Xây dựng mới Bot chuyên bào sàn `TM_Equilibrium` (`MQL5/Experts/TM_Equilibrium.mq5` + 5 module trong `MQL5/Include/TM_Equilibrium/`):
+    + `DualEngine.mqh`: Đi lệnh 2 đầu (`BUY + SELL`), lot cơ sở `0.01` (hỗ trợ `InpAutoScaleLot` theo vốn), reseed phía trống tỷ trọng `0.5x` phía kẹt, mở lưới theo `ATR(M5)` (`MaxOrdersPerSide = 4`, `LotMultiplier = 1.20x`, SL khẩn cấp `$25`).
+    + `AutoSLRatchet.mqh`: Nâng SL tự động 3 nấc (Stage 1 BE + Spread + Buffer, Stage 2 & 3 Trailing tăng tốc; tự nới biên `1.8x` khi đối diện đang có `>= 2` lệnh).
+    + `OrderBalancer.mqh`: Full Cycle Close theo `cycleRealized + openFloating`, Realized-Pool Loser Trimming cắt sớm lệnh âm sâu nhất, và Pair Balancing `1v1`/`2v1` (ưu tiên `PositionCloseBy`).
+    + `SafetyGuard.mqh`: Bảo vệ 3 tầng Equity DD (`8% Soft / 14% Hedge Lock / 20% Hard Stop + 24h cooldown`), lọc spread, khóa rollover GMT (`21:00-23:00`), sàn Margin Level `500%`, và khóa bắt buộc tài khoản `Hedging` trong `OnInit`.
+  - Bổ sung tự động nhận diện broker 2/4 chữ số (`MetaQuotes-Demo` `XAUUSD`) và 3/5 chữ số (`Exness` `XAUUSDm`) cho toàn bộ 9 bot MQL5 và bot Python `ai_trade`:
+    + `SymbolSpecs.mqh` (`PipSize`, `AdjustSpreadPoints`, `AdjustPointValue`), `Guards.mqh`, `RiskGuard.mqh`, `TrailingEngine.mqh`, `EntryEngine.mqh`, `EquilibriumTypes.mqh`.
+    + `TM_SessionBreakout.mq5`, `TM_ScopeTB.mq5`, `TM_MeanRevert.mq5`, `TM_SweepReversal.mq5`, `TM_Wonderwhales.mq5`.
+    + `ai_trade/core/models.py`, `ai_trade/signals/detector.py`, `ai_trade/core/risk_gate.py`, `ai_trade/runner.py`.
+  - Cập nhật `PortfolioManager` (`ai_trade/core/portfolio.py`): Nâng trần rủi ro tổng danh mục `MAX_AGGREGATE_PORTFOLIO_RISK_PCT` lên `20.0%` và giữ mặc định `allow_hedging = False` để chặn lệnh ngược chiều trên nhánh Directional.
+  - Nâng cấp toàn diện hệ thống `ai_trade` (đồng bộ catalog & adapter từ `D:\Applications\tm-platform\packages\tm-ai-client`):
+    + `ai_trade/core/provider_router.py` & `config/ai/providers.json` & `.env.example`: Hỗ trợ đầy đủ 20+ provider cloud/gateway/local (`google_ai`, `openai`, `anthropic` native `/v1/messages`, `deepseek`, `openrouter`, `groq`, `xai`, `freellmapi`, `ollama`, `lm_studio`, `vllm`...), hỗ trợ alias (`gemini`/`claude`), nạp `.env`, `AI_LOCAL_CONNECTIONS`, `AI_PROVIDER`/`AI_MODEL`, skip zero-delay khi thiếu key, và nâng cấp `_offline_quant_engine` lọc tin tức HIGH / R:R < 1.2 / ngược trend ngoài Kill-Zone.
+    + `ai_trade/signals/detector.py`: Lọc `detect_asian_range` theo đúng ngày UTC hiện tại, khóa Kill-Zone mặc định cho `SweepReversal`, sửa mapping `source_ea`/`setup_name` và thêm `scan_all_setups()` để `TM_SessionBreakout` chạy độc lập không bị che.
+    + `ai_trade/runner.py`, `portfolio.py`, `dashboard.py`, `mt5_mcp_server.py`: Sửa mặc định Auto-BE/Trail về `2.0 / 0.3 / 4.0 / 2.0` USD/oz, tag comment `GSS_<id>`/`SB_<id>` để `max_active_positions` và `sync_mt5_deals()` liên kết đúng `decision_id`, bổ sung `--no-ai`, `--allow-off-session` và `--terminal-path` cho MT5 `/portable`.
+  - Bổ sung kiểm thử & tài liệu: `docs/specs/SPEC_EQUILIBRIUM_EA.md`, `tests/units/TM_Equilibrium_UnitTests.mq5`, `tests/test_equilibrium_sim.py`, `tests/run_equilibrium.ps1`; cập nhật `docs/USER_GUIDE.md` & `docs/README.md`.
+Kiem chung:
+  - MetaEditor64: 9/9 EA MQL5 + `TM_Equilibrium_UnitTests.mq5` biên dịch `0 errors, 0 warnings`, đồng bộ `.mq5`/`.ex5` sang `MQL5/Experts/TM/`.
+  - Pytest: 17/17 tests PASSED (`tests/test_ai_committee.py`, `tests/test_equilibrium_sim.py`, `tests/test_evolution.py`, `tests/test_reporting_and_portfolio.py`, `tests/test_safety_and_signals.py`).
+
 [2026-12-03] - v5.4 (REQUIREMENTS & DOCUMENTATION SYNC)
 Thay doi:
   - Bổ sung các gói bắt buộc bị thiếu vào `ai_trade/requirements.txt`: `MetaTrader5>=5.0.0` và `fastmcp>=2.0.0` (kèm ghi chú tương thích Windows x64 Python 3.6–3.14; Python 3.15+ chưa có wheel `MetaTrader5`).

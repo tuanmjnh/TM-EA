@@ -301,14 +301,16 @@ void OnTick()
 
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
    double spread=(ask-bid)/g_symbol.Point;
-   if(InpMaxSpreadPoints>0 && spread>(double)InpMaxSpreadPoints){ g_logger.Log("skip: spread "+DoubleToString(spread,1)); return; }
+   int effMaxSpread = g_symbol.AdjustSpreadPoints(InpMaxSpreadPoints);
+   if(effMaxSpread>0 && spread>(double)effMaxSpread){ g_logger.Log("skip: spread "+DoubleToString(spread,1)); return; }
 
    double entry = (dir>0)?ask:bid;
    double atrDist = a1*InpStopLossValue;
+   double fixedSlDist = g_symbol.AdjustPointValue(InpStopLossValue)*g_symbol.Point;
    double sl=0.0;
    switch(InpStopLossMode){
       case SL_NONE:          sl=0.0; break;
-      case SL_FIXED_POINTS:  sl=(dir>0)?entry-InpStopLossValue*g_symbol.Point:entry+InpStopLossValue*g_symbol.Point; break;
+      case SL_FIXED_POINTS:  sl=(dir>0)?entry-fixedSlDist:entry+fixedSlDist; break;
       case SL_ATR_MULTIPLE:  sl=(dir>0)?entry-atrDist:entry+atrDist; break;
       case SL_PSAR_LEVEL:    sl=sar1; break;
    }
@@ -316,7 +318,8 @@ void OnTick()
    double riskDist=(sl>0)?MathAbs(entry-sl):0.0;
 
    double tp=0.0;
-   if(InpTakeProfitMode==TP_FIXED_POINTS) tp=(dir>0)?entry+InpTakeProfitValue*g_symbol.Point:entry-InpTakeProfitValue*g_symbol.Point;
+   double fixedTpDist = g_symbol.AdjustPointValue(InpTakeProfitValue)*g_symbol.Point;
+   if(InpTakeProfitMode==TP_FIXED_POINTS) tp=(dir>0)?entry+fixedTpDist:entry-fixedTpDist;
    else if(InpTakeProfitMode==TP_RISK_REWARD && riskDist>0) tp=(dir>0)?entry+InpTakeProfitValue*riskDist:entry-InpTakeProfitValue*riskDist;
 
    double volume=0.0;

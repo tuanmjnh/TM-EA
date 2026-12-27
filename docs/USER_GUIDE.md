@@ -1,10 +1,10 @@
 # CẨM NANG HƯỚNG DẪN SỬ DỤNG TM-EA & AI TRADE TỪ A - Z
 
 **Dự án:** TM-EA (Quantitative Scalping & Multi-Agent AI Trade Orchestrator)  
-**Phiên bản tài liệu:** v5.4 | **Cập nhật:** 2026-12-03  
+**Phiên bản tài liệu:** v5.5 | **Cập nhật:** 2026-12-27  
 **Đối tượng:** Người mới bắt đầu, Trader định lượng và Nhà phát triển hệ thống  
 **Tài liệu điều hành tối cao:** [docs/MASTER.md](file:///d:/Applications/TM-EA/docs/MASTER.md)  
-**Đặc tả hệ thống:** [SPEC_GOLD_SCALPER.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_GOLD_SCALPER.md) | [SPEC_AI_TRADE_MODULE.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_AI_TRADE_MODULE.md)  
+**Đặc tả hệ thống:** [SPEC_EQUILIBRIUM_EA.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_EQUILIBRIUM_EA.md) | [SPEC_GOLD_SCALPER.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_GOLD_SCALPER.md) | [SPEC_AI_TRADE_MODULE.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_AI_TRADE_MODULE.md)  
 
 ---
 
@@ -31,6 +31,8 @@
 9. [Checklist Hàng ngày cho Trader (Daily Routine)](#9-checklist-hàng-ngày-cho-trader-daily-routine)
 10. [Vòng lặp Tự tiến hóa & Tối ưu hóa Tham số (Phase 3 Self-Evolution Engine)](#10-vòng-lặp-tự-tiến-hóa--tối-ưu-hóa-tham-số-phase-3-self-evolution-engine)
 11. [Bảng điều khiển Hiệu suất, Giám sát Watchdog & Quản trị Danh mục (Phase 4)](#11-bảng-điều-khiển-hiệu-suất-giám-sát-watchdog--quản-trị-danh-mục-phase-4)
+12. [Bot Chuyên Bào Sàn `TM_Equilibrium`, Chuẩn Tài Khoản & Đòn Bẩy Khuyến Nghị](#12-bot-chuyên-bào-sàn-tm_equilibrium-chuẩn-tài-khoản--đòn-bẩy-khuyến-nghị)
+13. [Chạy Nhiều Bot & Mở Nhiều App MT5 Song Song Trên Một Máy](#13-chạy-nhiều-bot--mở-nhiều-app-mt5-song-song-trên-một-máy)
 
 ---
 
@@ -556,10 +558,74 @@ Hệ thống sẽ đối soát toàn bộ lịch sử trong `data/results.db` v�
 ### 11.2. Quản trị Danh mục & Phân bổ Vốn (Portfolio Manager)
 Module `ai_trade/core/portfolio.py` tự động kiểm soát danh mục:
 - **Tỷ trọng mục tiêu**: 60% cho `TM_GoldSweepScalper` (Scalp phiên London) và 40% cho `TM_SessionBreakout` (Breakout phiên Á).
-- **Trần rủi ro đồng thời (Aggregate Risk Cap)**: Tổng rủi ro của tất cả các vị thế đang mở trên tài khoản không vượt quá **2.0% Equity**.
+- **Trần rủi ro đồng thời (Aggregate Risk Cap)**: Tổng rủi ro của tất cả các vị thế đang mở trên tài khoản không vượt quá **20.0% Equity** (`MAX_AGGREGATE_PORTFOLIO_RISK_PCT = 20.0`, mặc định chặn mở lệnh ngược chiều `allow_hedging = False`).
 - **Hệ số thăm dò Live (Live Probing Multiplier)**: Khi kích hoạt tài khoản thật (`--mode live`), hệ thống tự động nhân hệ số `0.25x` (rủi ro giảm còn 0.25%/lệnh) trong giai đoạn thăm dò ban đầu.
 
 ### 11.3. Giám sát Hệ thống (System Watchdog & Heartbeat)
 Khi Trade Runner hoạt động, `SystemWatchdog` sẽ liên tục phát xung nhịp vào file `config/ai/heartbeat.json`:
 - Cung cấp thông tin trạng thái (`RUNNING`, `CONNECTED`, `HALTED`), mã PID tiến trình, thời gian hoạt động liên tục (uptime) và thông số thị trường.
 - Trader hoặc các dịch vụ giám sát bên ngoài (Zabbix, Prometheus, Telegram Bot) có thể đọc file JSON này để kích hoạt cảnh báo nếu heartbeat bị ngắt quá 60 giây.
+
+---
+
+## 12. BOT CHUYÊN BÀO SÀN `TM_Equilibrium`, CHUẨN TÀI KHOẢN & ĐÒN BẨY KHUYẾN NGHỊ
+
+### 12.1. Tổng quan Kiến trúc `TM_Equilibrium`
+`TM_Equilibrium` ([MQL5/Experts/TM_Equilibrium.mq5](file:///d:/Applications/TM-EA/MQL5/Experts/TM_Equilibrium.mq5)) là bot MQL5 thuần chạy theo tick (`OnTick`), tách biệt hoàn toàn với nhánh bot đánh xu hướng (`TM_SessionBreakout`, `TM_KimLa`, `TM_GoldSweepScalper`):
+* **Đi lệnh 2 đầu (`DualEngine`):** Mở cặp `BUY + SELL` (mặc định `0.01` lot, hỗ trợ `InpAutoScaleLot = true` co giãn theo vốn), reseed phía trống theo tỷ trọng cân bằng, mở lưới theo `ATR(M5)` với trần `MaxOrdersPerSide = 4` và `LotMultiplier = 1.20x` (không Martingale `2x`).
+* **Nâng SL tự động 3 nấc (`AutoSLRatchet`):** Stage 1 kéo hòa vốn + spread + buffer (`+$1.20` hoặc `0.8 * ATR`); Stage 2 & 3 trailing tăng tốc (tự nới biên `1.8x` khi phía đối diện đang có `>= 2` lệnh).
+* **Cân lệnh chốt lãi (`OrderBalancer`):** Kết hợp Full Cycle Close (`cycleRealized + openFloating >= max(2.5, Balance * 0.04%)`), Realized-Pool Loser Trimming (dùng lãi đã chốt cắt sớm lệnh âm sâu nhất) và Pair Balancing `1v1`/`2v1` (ưu tiên `PositionCloseBy`).
+* **Bảo vệ 3 tầng DD (`SafetyGuard`):** Tier 1 (`8%` ngừng nhồi lưới) → Tier 2 (`14%` khóa Hedge cân bằng `NetLot = 0`) → Tier 3 (`20%` đóng sạch lệnh & tạm nghỉ 24h).
+
+### 12.2. Tự động nhận diện Broker 2 chữ số & 3 chữ số
+Toàn bộ **9 bot MQL5** (thông qua `SymbolSpecs.mqh`, `Guards.mqh`, `RiskGuard.mqh`, `TrailingEngine.mqh`, `EntryEngine.mqh`, `EquilibriumTypes.mqh`) và **bot Python `ai_trade`** tự động nhận diện cả 2 loại broker:
+* **Exness `XAUUSDm` (`Digits = 3`, `Point = 0.001`):** Hệ số quy đổi `1.0x` (`500 pts = $0.50`).
+* **MT5 `MetaQuotes-Demo` `XAUUSD` (`Digits = 2`, `Point = 0.01`):** Hệ số quy đổi `0.1x` (`50 pts = $0.50`).
+
+### 12.3. Yêu cầu Chế độ Tài khoản & Đòn bẩy Khuyến nghị
+* **Chế độ tài khoản:** `TM_Equilibrium` **bắt buộc chạy trên tài khoản `Hedging`** (`RETAIL_HEDGING`). Bot sẽ tự từ chối khởi tạo nếu gắn vào tài khoản `Netting`.
+* **Lưu ý Exness Demo vs Cent:** Exness không cấp Demo cho `Standard Cent`; để mô phỏng chuẩn **`$100` Cent (`10,000 USC`)**, tạo tài khoản **Exness Standard Demo (`Hedging`) với số dư `10,000 USD`** và chạy `0.01` lot.
+* **Đòn bẩy ổn định khuyến nghị:**
+  * **Exness (Cent `$50–$200` hoặc Standard):** Chọn **`1:2000`** (tối ưu cho `TM_Equilibrium` đánh lưới nhiều lệnh, `0.01` lot Vàng chỉ tốn `~$1.83` margin) hoặc **`1:1000`** (bot đơn lệnh). Tránh chọn `1:50–1:100` trên vốn nhỏ (dễ chạm sàn `Margin Level < 500%`) và tránh phụ thuộc `1:Unlimited` (Exness tự hạ về `1:200` trước tin mạnh và cuối tuần).
+  * **MT5 `MetaQuotes-Demo`:** Chọn **`1:500`** với vốn `$5,000 – $10,000`.
+
+---
+
+## 13. CHẠY NHIỀU BOT & MỞ NHIỀU APP MT5 SONG SONG TRÊN MỘT MÁY
+
+Tùy vào việc bạn chạy **nhiều bot trên cùng 1 tài khoản** hay **nhiều tài khoản khác nhau song song**, chọn 1 trong 2 cách sau:
+
+### Cách 1: Chạy nhiều bot trên CÙNG 1 app MT5 (Nhẹ máy nhất — 1 tài khoản)
+1. Mở nhiều tab biểu đồ cùng lúc trong 1 cửa sổ MT5 (ví dụ 4 tab `XAUUSDm`):
+   * Tab 1 (`M5`): gắn `TM\TM_Equilibrium` (`InpMagicNumber = 888001`)
+   * Tab 2 (`H1`): gắn `TM\TM_SessionBreakout` (`MagicNumber = 555001`)
+   * Tab 3 (`M5`): gắn `TM\TM_GoldSweepScalper` (`MagicNumber = 777001`)
+   * Tab 4 (`M5`): gắn `TM\TM_KimLa` (`InpMagicNumber = 20261113`)
+2. **Quy tắc bắt buộc:** Nếu chạy **2 bản cùng một bot** (ví dụ chạy 2 chart `TM_Equilibrium` cho 2 cặp tiền hoặc 2 cấu hình khác nhau), **BẮT BUỘC đổi `MagicNumber` khác nhau** (ví dụ `888001` và `888002`) để mỗi bot chỉ quản lý đúng lệnh của mình.
+3. Không tắt chart đang chạy bot; bật nút **Algo Trading** màu xanh lá trên thanh công cụ.
+
+### Cách 2: Mở nhiều App MT5 chạy song song trên 1 máy (Dùng cho nhiều tài khoản)
+Mặc định Windows chỉ cho mở 1 cửa sổ MT5 cho cùng 1 thư mục dữ liệu `AppData\Roaming\MetaQuotes\Terminal\...`. Để chạy 2–5 app MT5 độc lập (ví dụ 1 app đăng nhập **Exness Real Cent**, 1 app đăng nhập **Exness Demo**, 1 app đăng nhập **MetaQuotes-Demo**), dùng chế độ **`/portable`**:
+
+1. **Tạo thư mục riêng cho từng app MT5:**
+   * Copy toàn bộ thư mục cài đặt `C:\Program Files\MetaTrader 5` thành các thư mục tách biệt, ví dụ:
+     * `D:\MT5_Instances\MT5_Exness_Cent\`
+     * `D:\MT5_Instances\MT5_Exness_Demo\`
+     * `D:\MT5_Instances\MT5_MetaQuotes_Demo\`
+2. **Tạo Shortcut khởi chạy với tham số `/portable`:**
+   * Chuột phải `terminal64.exe` trong mỗi thư mục → **Create shortcut** → chuột phải vào shortcut → **Properties** → mục **Target** thêm ` /portable` vào cuối dòng:
+     ```text
+     "D:\MT5_Instances\MT5_Exness_Cent\terminal64.exe" /portable
+     ```
+   * Với cờ `/portable`, mỗi app MT5 sẽ lưu riêng dữ liệu (`MQL5\`, `config\`, `bases\`) ngay bên trong thư mục của nó, không đụng chạm nhau và mở song song nhiều cửa sổ cùng lúc được.
+3. **Đồng bộ toàn bộ 9 bot vào từng Instance:**
+   * Copy 2 thư mục `Experts\TM\` và `Include\` (hoặc dùng `junction` bằng `mklink /J`) vào `<Thư_mục_MT5_Instance>\MQL5\`, sau đó đăng nhập từng tài khoản riêng biệt ở mỗi app MT5.
+4. **Nếu chạy kèm bot Python (`ai_trade.runner`):**
+   * Truyền thẳng `--terminal-path` (hoặc đặt `$env:MT5_TERMINAL_PATH`), kết hợp `--no-ai` nếu chưa có API key, hoặc cấu hình provider trong [`.env.example`](file:///d:/Applications/TM-EA/.env.example) (copy thành `.env` để dùng `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `FREELLMAPI_API_KEY`, `AI_PROVIDER`...):
+     ```powershell
+     python -m ai_trade.runner --mode live --terminal-path "D:\Trading\TM_SessionBreakout\terminal64.exe"
+     # Hoặc chạy lọc quy tắc không tốn thời gian chờ API:
+     python -m ai_trade.runner --mode paper --no-ai
+     ```
+5. **Tối ưu RAM/CPU khi mở nhiều MT5:**
+   * Trong từng MT5: `Tools → Options → Charts` → giảm `Max bars in chart` xuống `5000` (hoặc `10000`), ẩn các cặp tiền không giao dịch trong `Market Watch` (`Hide All` rồi chỉ bật `XAUUSDm` / `XAUUSD`), tắt âm thanh thông báo ở tab `Events`.

@@ -155,7 +155,8 @@ void OnTick()
 
    if(g_trade.CountOpenPositions(_Symbol)>0) return;
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
-   if((ask-bid)/g_symbol.Point > (double)InpMaxSpreadPts) return;
+   int effMaxSpread = g_symbol.AdjustSpreadPoints(InpMaxSpreadPts);
+   if(effMaxSpread>0 && (ask-bid)/g_symbol.Point > (double)effMaxSpread) return;
 
    int dir = buy?1:-1;
    double entry=(dir>0)?ask:bid;

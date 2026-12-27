@@ -46,16 +46,29 @@ class GoLiveReport(BaseModel):
 
 
 class PerformanceAuditor:
-    def __init__(self, db_path: str = DEFAULT_DB_PATH):
+    def __init__(self,
+                 db_path: str = DEFAULT_DB_PATH,
+                 initial_equity: float = 5000.0,
+                 currency: str = "USD"):
         self.db_path = db_path
+        self.initial_equity = initial_equity if initial_equity > 0 else 5000.0
+        self.currency = currency
 
-    def sync_mt5_deals(self, days: int = 30) -> int:
+    def sync_mt5_deals(self, days: int = 30, terminal_path: Optional[str] = None) -> int:
         """
         Fetch closed deals from MT5 terminal and synchronize into trade_outcomes table in SQLite.
         Returns count of newly synchronized deals.
         """
         try:
-            from ..bridge.mt5_mcp_server import mt5_history_deals
+            from ..bridge.mt5_mcp_server import mt5_history_deals, mt5_account_info, set_terminal_path
+            if terminal_path:
+                set_terminal_path(terminal_path)
+            acc = mt5_account_info()
+            if isinstance(acc, dict) and "error" not in acc:
+                if acc.get("currency"):
+                    self.currency = str(acc["currency"])
+                if acc.get("balance") and self.initial_equity == 5000.0:
+                    self.initial_equity = float(acc["balance"])
             deals = mt5_history_deals(days=days)
             if not isinstance(deals, list) or (deals and "error" in deals[0]):
                 return 0
@@ -63,6 +76,17 @@ class PerformanceAuditor:
             closed_deals = [d for d in deals if d.get("entry") == "OUT"]
             if not closed_deals or not os.path.exists(self.db_path):
                 return 0
+
+            # Map MT5 position_id -> decision_id from the opening IN deal comment (e.g. GSS_1175 / SB_1176)
+            import re
+            pos_to_decision: Dict[int, int] = {}
+            for d in deals:
+                if d.get("entry") == "IN":
+                    pos_id = int(d.get("position_id") or 0)
+                    cmt = str(d.get("comment") or "")
+                    m = re.search(r"^(?:GSS|SB|AI)_(\d+)$", cmt.strip(), re.IGNORECASE)
+                    if pos_id > 0 and m:
+                        pos_to_decision[pos_id] = int(m.group(1))
 
             conn = sqlite3.connect(self.db_path)
             c = conn.cursor()
@@ -76,6 +100,13 @@ class PerformanceAuditor:
                 if ticket in existing_tickets:
                     continue
 
+                pos_id = int(d.get("position_id") or 0)
+                dec_id = pos_to_decision.get(pos_id, 0)
+                if dec_id == 0:
+                    m = re.search(r"(?:GSS|SB|AI)_(\d+)", str(d.get("comment") or ""), re.IGNORECASE)
+                    if m:
+                        dec_id = int(m.group(1))
+
                 pnl = round(d.get("profit", 0.0) + d.get("swap", 0.0), 2)
                 outcome = "WIN" if pnl > 0.01 else ("LOSS" if pnl < -0.01 else "BREAKEVEN")
                 close_time = d.get("time", "")
@@ -87,7 +118,7 @@ class PerformanceAuditor:
                     decision_id, ticket, close_time, close_price,
                     pnl_usd, r_multiple, outcome, spread_paid, commission_paid
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (0, ticket, close_time, close_price, pnl, 1.0, outcome, 0.0, comm))
+                """, (dec_id, ticket, close_time, close_price, pnl, 1.0, outcome, 0.0, comm))
                 new_count += 1
 
             conn.commit()
@@ -148,8 +179,9 @@ class PerformanceAuditor:
         win_rate = round((wins / n_trades) * 100.0, 1) if n_trades > 0 else 0.0
         pf = round(gross_profit / gross_loss, 3) if gross_loss > 0.0 else (999.0 if gross_profit > 0 else 0.0)
 
-        # Calculate Drawdown
-        equity = 5000.0
+        # Calculate Drawdown using configured/synced initial equity
+        base_equity = self.initial_equity if self.initial_equity > 0 else 5000.0
+        equity = base_equity
         peak = equity
         max_dd_usd = 0.0
         for t in trades:
@@ -159,7 +191,7 @@ class PerformanceAuditor:
             dd = peak - equity
             if dd > max_dd_usd:
                 max_dd_usd = dd
-        max_dd_pct = round((max_dd_usd / 5000.0) * 100.0, 2)
+        max_dd_pct = round((max_dd_usd / base_equity) * 100.0, 2)
 
         # 3. Evaluate Phase 4 Go-Live Gates
         gates = [
@@ -230,8 +262,8 @@ class PerformanceAuditor:
         print(f"🛡️ Số lần RiskGate chặn: {report.riskgate_blocked_count}")
         print("-" * 65)
         print(f"📈 Tổng số lệnh thực tế: {report.total_closed_trades} | Thắng: {report.win_trades} | Thua: {report.loss_trades} (Win rate: {report.win_rate_pct}%)")
-        print(f"💰 Lợi nhuận ròng: ${report.net_profit:,.2f} USD | Profit Factor: {report.profit_factor:.2f}")
-        print(f"📉 Max Drawdown: {report.max_drawdown_pct:.2f}%")
+        print(f"💰 Lợi nhuận ròng: {report.net_profit:,.2f} {self.currency} | Profit Factor: {report.profit_factor:.2f}")
+        print(f"📉 Max Drawdown: {report.max_drawdown_pct:.2f}% (Vốn cơ sở: {self.initial_equity:,.2f} {self.currency})")
         print("-" * 65)
         print("🚦 KIỂM ĐỊNH CÁC CỔNG GO-LIVE (PHASE 4 GATES):")
         for g in report.gates:
@@ -247,11 +279,14 @@ def main():
     parser = argparse.ArgumentParser(description="TM-EA AI Trade Performance & Go-Live Dashboard")
     parser.add_argument("--sync", action="store_true", help="Sync closed deals from MT5 terminal into results.db")
     parser.add_argument("--days", type=int, default=30, help="Days of deal history to query from MT5 (default 30)")
+    parser.add_argument("--terminal-path", type=str, default=None, help="Explicit MT5 terminal64.exe path (/portable)")
+    parser.add_argument("--initial-equity", type=float, default=5000.0, help="Base equity for Max Drawdown %% calculation")
+    parser.add_argument("--currency", type=str, default="USD", help="Account currency label (USD or USC)")
     args = parser.parse_args()
 
-    auditor = PerformanceAuditor()
+    auditor = PerformanceAuditor(initial_equity=args.initial_equity, currency=args.currency)
     if args.sync:
-        synced = auditor.sync_mt5_deals(days=args.days)
+        synced = auditor.sync_mt5_deals(days=args.days, terminal_path=args.terminal_path)
         print(f"🔄 Đã đồng bộ {synced} lệnh đóng mới từ MT5 Terminal vào data/results.db\n")
 
     report = auditor.audit()

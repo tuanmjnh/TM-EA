@@ -57,7 +57,13 @@ public:
    {
       m_symbol = symbol;
       m_magicNumber = magicNumber;
-      m_maxSpreadPoints = maxSpreadPoints;
+      int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+      if((digits == 2 || digits == 4) && maxSpreadPoints > 50)
+         m_maxSpreadPoints = MathMax(1, maxSpreadPoints / 10);
+      else if((digits == 3 || digits == 5) && maxSpreadPoints > 0 && maxSpreadPoints <= 50)
+         m_maxSpreadPoints = maxSpreadPoints * 10;
+      else
+         m_maxSpreadPoints = maxSpreadPoints;
       m_maxDailyLossPct = maxDailyLossPct;
       m_circuitBreakerDDPct = circuitBreakerDDPct;
       m_maxConsecLosses = maxConsecLosses;

@@ -1,10 +1,24 @@
 {
   "default_provider": "tokenharbor",
+  "fallback_order": [
+    "google_ai",
+    "openai",
+    "anthropic",
+    "deepseek",
+    "openrouter",
+    "groq",
+    "xai",
+    "freellmapi",
+    "ollama"
+  ],
   "providers": {
     "tokenharbor": {
       "enabled": true,
+      "family": "openai-compatible",
       "base_url": "https://tokenharbor.ai/v1",
-      "api_key_env": "OPENAI_API_KEY",
+      "api_key_env": "TOKENHARBOR_API_KEY",
+      "keyless": false,
+      "default_model": "claude-sonnet-4.6",
       "models": [
         "claude-sonnet-4.6",
         "deepseek-v4.1-flash",
@@ -15,6 +29,265 @@
       "rate_limit_rpm": 120,
       "cost_per_1m_input": 0.50,
       "cost_per_1m_output": 1.50
+    },
+    "google_ai": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "api_key_env": "GEMINI_API_KEY",
+      "keyless": false,
+      "default_model": "gemini-2.5-flash",
+      "models": [
+        "gemini-2.5-pro",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite"
+      ]
+    },
+    "openai": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.openai.com/v1",
+      "api_key_env": "OPENAI_API_KEY",
+      "keyless": false,
+      "default_model": "gpt-4o-mini",
+      "models": [
+        "gpt-4.1",
+        "gpt-4.1-mini",
+        "gpt-4o",
+        "gpt-4o-mini",
+        "o3-mini"
+      ]
+    },
+    "anthropic": {
+      "enabled": true,
+      "family": "anthropic",
+      "base_url": "https://api.anthropic.com",
+      "api_key_env": "ANTHROPIC_API_KEY",
+      "keyless": false,
+      "default_model": "claude-sonnet-4-20250514",
+      "models": [
+        "claude-sonnet-4-20250514",
+        "claude-3-5-haiku-20241022"
+      ]
+    },
+    "deepseek": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.deepseek.com/v1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "keyless": false,
+      "default_model": "deepseek-chat",
+      "models": [
+        "deepseek-chat",
+        "deepseek-reasoner"
+      ]
+    },
+    "openrouter": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://openrouter.ai/api/v1",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "keyless": false,
+      "default_model": "google/gemini-2.5-flash",
+      "models": [
+        "google/gemini-2.5-flash",
+        "anthropic/claude-sonnet-4",
+        "deepseek/deepseek-chat-v3-0324"
+      ]
+    },
+    "groq": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.groq.com/openai/v1",
+      "api_key_env": "GROQ_API_KEY",
+      "keyless": false,
+      "default_model": "llama-3.3-70b-versatile",
+      "models": [
+        "llama-3.3-70b-versatile",
+        "qwen/qwen3-32b"
+      ]
+    },
+    "xai": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.x.ai/v1",
+      "api_key_env": "XAI_API_KEY",
+      "keyless": false,
+      "default_model": "grok-3-mini",
+      "models": [
+        "grok-3",
+        "grok-3-mini"
+      ]
+    },
+    "mistral": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.mistral.ai/v1",
+      "api_key_env": "MISTRAL_API_KEY",
+      "keyless": false,
+      "default_model": "mistral-small-latest",
+      "models": [
+        "mistral-large-latest",
+        "mistral-small-latest"
+      ]
+    },
+    "together": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.together.xyz/v1",
+      "api_key_env": "TOGETHER_API_KEY",
+      "keyless": false,
+      "default_model": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+      "models": [
+        "meta-llama/Llama-3.3-70B-Instruct-Turbo"
+      ]
+    },
+    "fireworks": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.fireworks.ai/inference/v1",
+      "api_key_env": "FIREWORKS_API_KEY",
+      "keyless": false,
+      "default_model": "accounts/fireworks/models/deepseek-v3",
+      "models": [
+        "accounts/fireworks/models/deepseek-v3"
+      ]
+    },
+    "cerebras": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.cerebras.ai/v1",
+      "api_key_env": "CEREBRAS_API_KEY",
+      "keyless": false,
+      "default_model": "llama-3.3-70b",
+      "models": [
+        "llama-3.3-70b"
+      ]
+    },
+    "perplexity": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.perplexity.ai",
+      "api_key_env": "PERPLEXITY_API_KEY",
+      "keyless": false,
+      "default_model": "sonar",
+      "models": [
+        "sonar",
+        "sonar-pro"
+      ]
+    },
+    "siliconflow": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.siliconflow.cn/v1",
+      "api_key_env": "SILICONFLOW_API_KEY",
+      "keyless": false,
+      "default_model": "deepseek-ai/DeepSeek-V3",
+      "models": [
+        "deepseek-ai/DeepSeek-V3"
+      ]
+    },
+    "cohere": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://api.cohere.ai/compatibility/v1",
+      "api_key_env": "COHERE_API_KEY",
+      "keyless": false,
+      "default_model": "command-a-03-2025",
+      "models": [
+        "command-a-03-2025"
+      ]
+    },
+    "github_models": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://models.inference.ai.azure.com",
+      "api_key_env": "GITHUB_TOKEN",
+      "keyless": false,
+      "default_model": "gpt-4o-mini",
+      "models": [
+        "gpt-4o",
+        "gpt-4o-mini"
+      ]
+    },
+    "nvidia": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "api_key_env": "NVIDIA_API_KEY",
+      "keyless": false,
+      "default_model": "meta/llama-3.3-70b-instruct",
+      "models": [
+        "meta/llama-3.3-70b-instruct"
+      ]
+    },
+    "huggingface": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://router.huggingface.co/v1",
+      "api_key_env": "HF_TOKEN",
+      "keyless": false,
+      "default_model": "Qwen/Qwen2.5-72B-Instruct",
+      "models": [
+        "Qwen/Qwen2.5-72B-Instruct"
+      ]
+    },
+    "zhipu": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "api_key_env": "ZHIPU_API_KEY",
+      "keyless": false,
+      "default_model": "glm-4-flash",
+      "models": [
+        "glm-4-plus",
+        "glm-4-flash"
+      ]
+    },
+    "freellmapi": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "http://127.0.0.1:31415/v1",
+      "api_key_env": "FREELLMAPI_API_KEY",
+      "keyless": true,
+      "is_local": true,
+      "default_model": "gemini-2.5-flash",
+      "models": [
+        "gemini-2.5-flash"
+      ]
+    },
+    "ollama": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "api_key_env": "",
+      "keyless": true,
+      "is_local": true,
+      "default_model": "qwen2.5:14b",
+      "models": [
+        "qwen2.5:14b",
+        "llama3.1:8b"
+      ]
+    },
+    "lm_studio": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "http://127.0.0.1:1234/v1",
+      "api_key_env": "",
+      "keyless": true,
+      "is_local": true,
+      "default_model": "local-model",
+      "models": []
+    },
+    "vllm": {
+      "enabled": true,
+      "family": "openai-compatible",
+      "base_url": "http://127.0.0.1:8000/v1",
+      "api_key_env": "",
+      "keyless": true,
+      "is_local": true,
+      "default_model": "local-model",
+      "models": []
     }
   }
 }

@@ -181,9 +181,16 @@ public:
       double bid = SymbolInfoDouble(m_symbol, SYMBOL_BID);
       double ask = SymbolInfoDouble(m_symbol, SYMBOL_ASK);
       double spreadPoints = (ask - bid) / m_point;
-      if(spreadPoints > (double)maxSpreadPoints)
+      int effMaxSpread = maxSpreadPoints;
+      int digits = (int)SymbolInfoInteger(m_symbol, SYMBOL_DIGITS);
+      if((digits == 2 || digits == 4) && maxSpreadPoints > 50)
+         effMaxSpread = MathMax(1, maxSpreadPoints / 10);
+      else if((digits == 3 || digits == 5) && maxSpreadPoints > 0 && maxSpreadPoints <= 50)
+         effMaxSpread = maxSpreadPoints * 10;
+
+      if(spreadPoints > (double)effMaxSpread)
       {
-         reason = "spread too high (current=" + DoubleToString(spreadPoints, 1) + " max=" + IntegerToString(maxSpreadPoints) + ")";
+         reason = "spread too high (current=" + DoubleToString(spreadPoints, 1) + " max=" + IntegerToString(effMaxSpread) + ")";
          return false;
       }
 

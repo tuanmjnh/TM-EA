@@ -30,6 +30,11 @@ data/*.sqlite3
 config/ai/KILL
 config/ai/heartbeat.json
 
+# Secrets & local environment files
+.env
+.env.*
+!.env.example
+
 # Operating system artifacts
 Thumbs.db
 ehthumbs.db

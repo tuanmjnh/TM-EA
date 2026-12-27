@@ -256,7 +256,8 @@ void OnTick()
 
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
    double spread=(ask-bid)/g_symbol.Point;
-   if(InpMaxSpreadPts>0 && spread>(double)InpMaxSpreadPts){ g_logger.Log("skip spread"); return; }
+   int effMaxSpread = g_symbol.AdjustSpreadPoints(InpMaxSpreadPts);
+   if(effMaxSpread>0 && spread>(double)effMaxSpread){ g_logger.Log("skip spread"); return; }
 
    int dir=bias; double entry=(dir>0)?ask:bid;
    double slDist=InpSL_ATR_Mult*atr;

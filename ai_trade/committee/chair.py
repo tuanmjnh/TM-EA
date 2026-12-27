@@ -20,6 +20,7 @@ Nhiệm vụ: Phân xử cuộc tranh luận và ra QUYẾT ĐỊNH CUỐI CÙNG
 
 === THÔNG TIN TÍN HIỆU TỪ ROBOT MQL5 ===
 - Tín hiệu gốc: {evidence.signal.setup_name} ({evidence.signal.source_ea})
+- Bối cảnh thị trường: Session={evidence.context.session} | Regime={evidence.context.regime} | ADX={evidence.context.adx:.1f} | ATR={evidence.context.atr:.2f} | Spread={evidence.context.spread_points:.0f} | Tin tức={evidence.context.news_risk_level}
 - Đề xuất: {"BUY" if evidence.signal.direction > 0 else "SELL"}
 - Giá vào đề xuất: {evidence.signal.entry_price}
 - Stop Loss đề xuất: {evidence.signal.stop_loss}

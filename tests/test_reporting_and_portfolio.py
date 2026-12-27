@@ -75,6 +75,20 @@ def test_portfolio_manager_risk_cap_and_live_probing():
     approved, _, reason = pm_hedge.can_open_trade("TM_GoldSweepScalper", 0.25, open_positions=hedging_positions, direction=-1)
     assert approved
 
+    # 5. Short comment tag matching (GSS_1175 / SB_1176) enforces max_active_positions=1
+    tagged_positions = [{
+        "ticket": 54321,
+        "type": "BUY",
+        "symbol": "XAUUSDm",
+        "price_open": 3580.0,
+        "sl": 3575.0,
+        "volume": 0.01,
+        "comment": "GSS_1175"
+    }]
+    approved, _, reason = pm.can_open_trade("TM_GoldSweepScalper", 0.25, open_positions=tagged_positions, direction=1)
+    assert not approved
+    assert "max active position limit" in reason
+
 
 def test_system_watchdog_heartbeat():
     with tempfile.TemporaryDirectory() as tmp_dir:

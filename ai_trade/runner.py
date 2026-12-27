@@ -31,7 +31,8 @@ from .bridge.mt5_mcp_server import (
     mt5_position_modify,
     mt5_symbol_info,
     mt5_positions,
-    mt5_account_info
+    mt5_account_info,
+    set_terminal_path
 )
 
 # Configure logging
@@ -49,11 +50,16 @@ class TradeRunner:
                  mode: str = "paper",
                  fixed_lot: float = 0.01,
                  interval: int = 30,
-                 be_trigger_points: float = 25.0,
-                 be_buffer_points: float = 3.0,
-                 trail_trigger_points: float = 50.0,
-                 trail_distance_points: float = 25.0):
+                 be_trigger_points: float = 2.0,
+                 be_buffer_points: float = 0.3,
+                 trail_trigger_points: float = 4.0,
+                 trail_distance_points: float = 2.0,
+                 offline_only: bool = False,
+                 fast_ai: bool = False,
+                 only_kill_zones: bool = True,
+                 terminal_path: Optional[str] = None):
         self.symbol = symbol
+        self.digits = 3
         self.mode = mode.lower()  # "paper" or "live"
         self.fixed_lot = fixed_lot
         self.interval = interval
@@ -62,12 +68,17 @@ class TradeRunner:
         self.trail_trigger_points = trail_trigger_points
         self.trail_distance_points = trail_distance_points
 
+        if terminal_path:
+            set_terminal_path(terminal_path)
+
         self.orchestrator = AIOrchestrator(
             providers_path="config/ai/providers.json",
             agents_path="config/ai/agents.json",
-            db_path="data/results.db"
+            db_path="data/results.db",
+            offline_only=offline_only,
+            fast_ai=fast_ai
         )
-        self.detector = SignalDetector(symbol=self.symbol)
+        self.detector = SignalDetector(symbol=self.symbol, only_kill_zones=only_kill_zones)
         self.watchdog = SystemWatchdog()
         self.portfolio = PortfolioManager(
             total_equity=5000.0,
@@ -102,7 +113,7 @@ class TradeRunner:
             # 1. Breakeven & Trailing for BUY
             if "BUY" in pos_type:
                 profit_pts = cur_price - entry
-                target_be_sl = round(entry + self.be_buffer_points, 3)
+                target_be_sl = round(entry + self.be_buffer_points, self.digits)
                 new_sl = cur_sl
 
                 # Check Breakeven threshold
@@ -111,7 +122,7 @@ class TradeRunner:
 
                 # Check Trailing Stop threshold (can ratchet beyond breakeven)
                 if self.trail_trigger_points > 0 and profit_pts >= self.trail_trigger_points:
-                    trail_sl = round(cur_price - self.trail_distance_points, 3)
+                    trail_sl = round(cur_price - self.trail_distance_points, self.digits)
                     if trail_sl > new_sl:
                         new_sl = trail_sl
 
@@ -126,7 +137,7 @@ class TradeRunner:
             # 2. Breakeven & Trailing for SELL
             elif "SELL" in pos_type:
                 profit_pts = entry - cur_price
-                target_be_sl = round(entry - self.be_buffer_points, 3)
+                target_be_sl = round(entry - self.be_buffer_points, self.digits)
                 new_sl = cur_sl
 
                 # Check Breakeven threshold
@@ -135,7 +146,7 @@ class TradeRunner:
 
                 # Check Trailing Stop threshold (can ratchet beyond breakeven)
                 if self.trail_trigger_points > 0 and profit_pts >= self.trail_trigger_points:
-                    trail_sl = round(cur_price + self.trail_distance_points, 3)
+                    trail_sl = round(cur_price + self.trail_distance_points, self.digits)
                     if cur_sl == 0.0 or trail_sl < new_sl:
                         new_sl = trail_sl
 
@@ -183,110 +194,110 @@ class TradeRunner:
             logger.warning(f"Failed to fetch quote for {self.symbol}: {sym_info.get('error')}")
             return False
 
+        self.digits = int(sym_info.get("digits", self.digits))
         bid = sym_info.get("bid", 0.0)
         ask = sym_info.get("ask", 0.0)
         spread = sym_info.get("spread_points", 0)
 
-        # 3. Scan for Setups (Priority: M5 London KZ Sweep > H1 Asian Breakout)
-        setup = self.detector.scan_gold_sweep()
-        if not setup:
-            setup = self.detector.scan_session_breakout()
+        # 3. Scan for Setups independently (M5 GoldSweep + H1 SessionBreakout)
+        setups = self.detector.scan_all_setups()
 
-        if not setup:
+        if not setups:
             context = self.detector.get_market_context()
             session_name = getattr(context, "session", getattr(context, "kill_zone", "Session"))
             logger.info(f"Market Pulse [{session_name}] {self.symbol} | Bid: {bid:.3f} Ask: {ask:.3f} | Spread: {spread} pts | Regime: {context.regime} | (No active setup)")
             return True
 
-        signal, context = setup
+        for signal, context in setups:
+            # Deduplicate signals on identical candle time (Prevent flip-flop spam within same bar)
+            candle_id = getattr(signal, "candle_time", "") or f"{signal.entry_price:.1f}"
+            candle_key = f"{signal.source_ea}_{candle_id}"
+            if candle_key in self.processed_candles:
+                logger.info(f"Candle already evaluated for {signal.source_ea} ({candle_id}). Waiting for next bar.")
+                continue
 
-        # Deduplicate signals on identical candle time (Prevent flip-flop spam within same bar)
-        candle_id = getattr(signal, "candle_time", "") or f"{signal.entry_price:.1f}"
-        candle_key = f"{signal.source_ea}_{candle_id}"
-        if candle_key in self.processed_candles:
-            logger.info(f"Candle already evaluated for {signal.source_ea} ({candle_id}). Waiting for next bar.")
-            return True
+            # Mark candle as evaluated
+            self.processed_candles.add(candle_key)
+            if len(self.processed_candles) > 1000:
+                self.processed_candles.pop()
 
-        # Mark candle as evaluated
-        self.processed_candles.add(candle_key)
-        if len(self.processed_candles) > 1000:
-            self.processed_candles.pop()
+            logger.info("=" * 60)
+            logger.info(f"🎯 NEW SETUP DETECTED: {signal.source_ea} ({signal.setup_name})")
+            logger.info(f"Direction: {'BUY' if signal.direction > 0 else 'SELL'} | Entry: {signal.entry_price} | SL: {signal.stop_loss} | TP: {signal.take_profit}")
+            logger.info("=" * 60)
 
-        logger.info("=" * 60)
-        logger.info(f"🎯 NEW SETUP DETECTED: {signal.source_ea} ({signal.setup_name})")
-        logger.info(f"Direction: {'BUY' if signal.direction > 0 else 'SELL'} | Entry: {signal.entry_price} | SL: {signal.stop_loss} | TP: {signal.take_profit}")
-        logger.info("=" * 60)
+            # 4. Multi-Agent Committee Adjudication
+            logger.info("🤖 Summoning Multi-Agent Committee (Technical, News, Risk, Bull/Bear, Chair)...")
+            decision = self.orchestrator.evaluate_signal(context, signal)
 
-        # 4. Multi-Agent Committee Adjudication
-        logger.info("🤖 Summoning Multi-Agent Committee (Technical, News, Risk, Bull/Bear, Chair)...")
-        decision = self.orchestrator.evaluate_signal(context, signal)
+            logger.info(f"🏛️ COMMITTEE VERDICT: {decision.verdict.value} (Confidence: {decision.confidence * 100:.1f}%)")
+            logger.info(f"Risk Multiplier: {decision.execution_params.suggested_risk_mult:.2f}x | Reasoning: {decision.chair_reasoning}")
 
-        logger.info(f"🏛️ COMMITTEE VERDICT: {decision.verdict.value} (Confidence: {decision.confidence * 100:.1f}%)")
-        logger.info(f"Risk Multiplier: {decision.execution_params.suggested_risk_mult:.2f}x | Reasoning: {decision.chair_reasoning}")
+            # 5. RiskGate Check
+            if not decision.validation.passed:
+                logger.warning(f"❌ BLOCKED BY HARD RISKGATE: {decision.validation.reason} ({decision.validation.violations})")
+                continue
 
-        # 5. RiskGate Check
-        if not decision.validation.passed:
-            logger.warning(f"❌ BLOCKED BY HARD RISKGATE: {decision.validation.reason} ({decision.validation.violations})")
-            return True
+            # Check Actionable Verdicts
+            is_actionable = decision.verdict in [
+                VerdictEnum.STRONG_BUY, VerdictEnum.BUY, VerdictEnum.OVERWEIGHT,
+                VerdictEnum.UNDERWEIGHT, VerdictEnum.SELL, VerdictEnum.STRONG_SELL
+            ]
 
-        # Check Actionable Verdicts
-        is_actionable = decision.verdict in [
-            VerdictEnum.STRONG_BUY, VerdictEnum.BUY, VerdictEnum.OVERWEIGHT,
-            VerdictEnum.UNDERWEIGHT, VerdictEnum.SELL, VerdictEnum.STRONG_SELL
-        ]
+            if not is_actionable:
+                logger.info("⏸️ Committee decided to HOLD/CANCEL. No trade executed.")
+                continue
 
-        if not is_actionable:
-            logger.info("⏸️ Committee decided to HOLD/CANCEL. No trade executed.")
-            return True
+            # 6. Portfolio Capacity & Dynamic Lot Calculation
+            open_pos = mt5_positions(self.symbol) if self.mode == "live" else []
+            if isinstance(open_pos, list) and open_pos and "error" in open_pos[0]:
+                open_pos = []
 
-        # 6. Portfolio Capacity & Dynamic Lot Calculation
-        open_pos = mt5_positions(self.symbol) if self.mode == "live" else []
-        if isinstance(open_pos, list) and open_pos and "error" in open_pos[0]:
-            open_pos = []
-
-        proposed_risk = 1.0 * decision.execution_params.suggested_risk_mult
-        can_open, effective_risk, reason = self.portfolio.can_open_trade(
-            strategy_name=signal.source_ea,
-            proposed_risk_pct=proposed_risk,
-            open_positions=open_pos,
-            direction=signal.direction
-        )
-        if not can_open:
-            logger.warning(f"❌ BLOCKED BY PORTFOLIO MANAGER: {reason}")
-            return True
-
-        # Compute dynamic lot size based on equity, SL distance, and contract size
-        dyn_lot = self.portfolio.calculate_lot_size(
-            entry_price=signal.entry_price,
-            stop_loss=decision.execution_params.stop_loss,
-            risk_pct=effective_risk,
-            min_volume=0.01,
-            max_volume=max(0.01, self.fixed_lot)
-        )
-        lot_size = round(dyn_lot, 2)
-        action_str = "BUY" if signal.direction > 0 else "SELL"
-        sl = decision.execution_params.stop_loss
-        tp = decision.execution_params.take_profit
-
-        # 7. Trade Execution (Paper vs Live)
-        if self.mode == "live":
-            logger.info(f"🚀 [LIVE EXECUTION] Sending {action_str} {lot_size} lot (Effective Risk: {effective_risk:.2f}%) on {self.symbol}...")
-            res = mt5_order_send(
-                symbol=self.symbol,
-                action=action_str,
-                volume=lot_size,
-                sl=sl,
-                tp=tp,
-                deviation=20,
-                magic=999001,
-                comment=f"AI_{decision.verdict.value[:4]}"
+            proposed_risk = 1.0 * decision.execution_params.suggested_risk_mult
+            can_open, effective_risk, reason = self.portfolio.can_open_trade(
+                strategy_name=signal.source_ea,
+                proposed_risk_pct=proposed_risk,
+                open_positions=open_pos,
+                direction=signal.direction
             )
-            if res.get("success"):
-                logger.info(f"✅ ORDER FILLED: Ticket #{res.get('deal')} (Order #{res.get('order')}) @ {res.get('price')}")
+            if not can_open:
+                logger.warning(f"❌ BLOCKED BY PORTFOLIO MANAGER: {reason}")
+                continue
+
+            # Compute dynamic lot size based on equity, SL distance, and contract size
+            dyn_lot = self.portfolio.calculate_lot_size(
+                entry_price=signal.entry_price,
+                stop_loss=decision.execution_params.stop_loss,
+                risk_pct=effective_risk,
+                min_volume=0.01,
+                max_volume=max(0.01, self.fixed_lot)
+            )
+            lot_size = round(dyn_lot, 2)
+            action_str = "BUY" if signal.direction > 0 else "SELL"
+            sl = decision.execution_params.stop_loss
+            tp = decision.execution_params.take_profit
+            strat_tag = "GSS" if "Sweep" in signal.source_ea else ("SB" if "Breakout" in signal.source_ea else "AI")
+            order_comment = f"{strat_tag}_{decision.id}" if decision.id else f"{strat_tag}_{action_str}"
+
+            # 7. Trade Execution (Paper vs Live)
+            if self.mode == "live":
+                logger.info(f"🚀 [LIVE EXECUTION] Sending {action_str} {lot_size} lot (Effective Risk: {effective_risk:.2f}%, Tag: {order_comment}) on {self.symbol}...")
+                res = mt5_order_send(
+                    symbol=self.symbol,
+                    action=action_str,
+                    volume=lot_size,
+                    sl=sl,
+                    tp=tp,
+                    deviation=20,
+                    magic=999001,
+                    comment=order_comment
+                )
+                if res.get("success"):
+                    logger.info(f"✅ ORDER FILLED: Ticket #{res.get('deal')} (Order #{res.get('order')}) @ {res.get('price')}")
+                else:
+                    logger.error(f"❌ ORDER FAILED: Retcode {res.get('retcode')} - {res.get('error_details')}")
             else:
-                logger.error(f"❌ ORDER FAILED: Retcode {res.get('retcode')} - {res.get('error_details')}")
-        else:
-            logger.info(f"📝 [PAPER MODE] Virtual trade recorded: {action_str} {lot_size} lot @ {decision.execution_params.entry_price} (SL: {sl}, TP: {tp}, Effective Risk: {effective_risk:.2f}%)")
+                logger.info(f"📝 [PAPER MODE] Virtual trade recorded: {action_str} {lot_size} lot @ {decision.execution_params.entry_price} (SL: {sl}, TP: {tp}, Risk: {effective_risk:.2f}%, Tag: {order_comment})")
 
         return True
 
@@ -317,14 +328,22 @@ def main():
                         help="Base lot size for trades (default 0.01)")
     parser.add_argument("--interval", type=int, default=30,
                         help="Loop interval in seconds (default 30)")
-    parser.add_argument("--be-trigger", type=float, default=25.0,
-                        help="Profit points threshold to trigger Breakeven SL (default 25.0 pts)")
-    parser.add_argument("--be-buffer", type=float, default=3.0,
-                        help="Buffer points above/below entry for Breakeven SL (default 3.0 pts)")
-    parser.add_argument("--trail-trigger", type=float, default=50.0,
-                        help="Profit points threshold to start trailing stop (default 50.0 pts, 0 to disable)")
-    parser.add_argument("--trail-dist", type=float, default=25.0,
-                        help="Trailing distance in points behind current price (default 25.0 pts)")
+    parser.add_argument("--be-trigger", type=float, default=2.0,
+                        help="Profit price move to trigger Breakeven SL (default 2.0 USD/oz)")
+    parser.add_argument("--be-buffer", type=float, default=0.3,
+                        help="Price buffer above/below entry for Breakeven SL (default 0.3 USD/oz)")
+    parser.add_argument("--trail-trigger", type=float, default=4.0,
+                        help="Profit price move to start trailing stop (default 4.0 USD/oz, 0 to disable)")
+    parser.add_argument("--trail-dist", type=float, default=2.0,
+                        help="Trailing distance in USD/oz behind current price (default 2.0)")
+    parser.add_argument("--no-ai", action="store_true",
+                        help="Use instant rule-based quantitative filter (skip LLM API calls)")
+    parser.add_argument("--fast-ai", action="store_true",
+                        help="Single Chair LLM call per signal (~80%% lower token cost)")
+    parser.add_argument("--allow-off-session", action="store_true",
+                        help="Allow M5 SweepReversal setups outside London/NY Kill-Zones")
+    parser.add_argument("--terminal-path", type=str, default=None,
+                        help="Explicit path to MT5 terminal64.exe (for /portable multi-instance)")
     parser.add_argument("--once", action="store_true",
                         help="Run a single evaluation cycle and exit")
     parser.add_argument("--kill", action="store_true",
@@ -346,7 +365,11 @@ def main():
         be_trigger_points=args.be_trigger,
         be_buffer_points=args.be_buffer,
         trail_trigger_points=args.trail_trigger,
-        trail_distance_points=args.trail_dist
+        trail_distance_points=args.trail_dist,
+        offline_only=args.no_ai,
+        fast_ai=args.fast_ai,
+        only_kill_zones=(not args.allow_off_session),
+        terminal_path=args.terminal_path
     )
 
     if args.once:

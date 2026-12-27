@@ -13,6 +13,8 @@ private:
    string m_symbol;
    int    m_magicNumber;
    double m_point;
+   double m_pipSize;
+   int    m_digits;
 
 public:
    CTrailingEngine()
@@ -20,6 +22,8 @@ public:
       m_symbol = "";
       m_magicNumber = 0;
       m_point = 0.0;
+      m_pipSize = 0.0;
+      m_digits = 5;
    }
 
    bool Init(const string symbol, const int magicNumber, const double point)
@@ -27,6 +31,9 @@ public:
       m_symbol = symbol;
       m_magicNumber = magicNumber;
       m_point = point;
+      m_digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+      if(m_digits <= 0) m_digits = 5;
+      m_pipSize = (m_digits == 3 || m_digits == 5) ? (point * 10.0) : point;
       return (point > 0.0);
    }
 
@@ -45,11 +52,11 @@ public:
          return 0;
 
       double trailDistance = atrValue * atrMultiplier;
-      double activateDistance = m_point * activateAfterProfitPips * 10.0;
-      double stepDistance = m_point * trailStepPips * 10.0;
+      double activateDistance = m_pipSize * activateAfterProfitPips;
+      double stepDistance = m_pipSize * trailStepPips;
       // BUG-013 fix: breakeven must not trigger below market noise. Gate it by
       // ATR so a fixed pipe value smaller than the gold spread cannot slit winners.
-      double breakevenDistance = MathMax(m_point * breakevenAfterPips * 10.0,
+      double breakevenDistance = MathMax(m_pipSize * breakevenAfterPips,
                                          atrValue * breakevenAtrMult);
 
       double bid = SymbolInfoDouble(m_symbol, SYMBOL_BID);

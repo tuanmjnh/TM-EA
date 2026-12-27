@@ -2,12 +2,12 @@
 
 **Project:** TM-EA  
 **EA chính hiện tại (P0):** TM_SessionBreakout (SB) — Đang sửa lỗi GMT & Logging để cứu chạy Demo  
-**EA nghiên cứu mới (Dài hạn):** TM_GoldSweepScalper (Spec 9 module ổn định)  
+**EA nghiên cứu mới (Dài hạn):** TM_GoldSweepScalper (Spec 9 module ổn định) & TM_Equilibrium (Dual-Sided Auto-SL & Order-Balancing Volume Harvester)  
 **EA tạm gác (Archived/On Hold):** TM_TrendFollowerScalper v2.0 (thua 6/6, hardcode server hour)  
 **Platform:** MetaTrader 5 / MQL5  
 **Symbol / TF:** XAUUSD (XAUUSDm) / H1 (SB) & M5  
-**Last updated:** 2026-12-03 (v5.3 - Sync docs, initial Python setup & audit links)  
-**Status:** **v5.3** — **Hoàn thiện bộ công cụ AI Trade Orchestrator (Phase 1–4 + v5.3 Auto Break-Even / Trailing Stop / Candle Deduplication)**: Toàn bộ bộ kiểm thử tự động gồm 4 file với 15 unit tests trong `tests/`, đồng bộ tài liệu cài đặt Python 3.11–3.14 (`ai_trade/requirements.txt`) tại [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md), và lưu trữ rà soát trạng thái thực tế tại [docs/audits/APP_STATE_REVIEW_2026_12_02.md](file:///d:/Applications/TM-EA/docs/audits/APP_STATE_REVIEW_2026_12_02.md). Mọi tài liệu và báo cáo được đồng bộ tại [docs/README.md](file:///d:/Applications/TM-EA/docs/README.md).
+**Last updated:** 2026-12-27 (v5.5 - `TM_Equilibrium`, broker auto-detect 2/3-digit, 20% portfolio cap & multi-MT5 docs)  
+**Status:** **v5.5** — Hoàn thiện bot bào sàn `TM_Equilibrium` ([SPEC_EQUILIBRIUM_EA.md](file:///d:/Applications/TM-EA/docs/specs/SPEC_EQUILIBRIUM_EA.md)), tự động nhận diện broker 2/3 chữ số cho toàn bộ 9 EA MQL5 & AI Trade (`ai_trade/`), kiểm thử tự động `17/17` pytest PASSED và `9/9` EA MQL5 biên dịch `0 errors, 0 warnings`. Toàn bộ tài liệu và cẩm nang vận hành đa tài khoản được đồng bộ tại [docs/README.md](file:///d:/Applications/TM-EA/docs/README.md) và [docs/USER_GUIDE.md](file:///d:/Applications/TM-EA/docs/USER_GUIDE.md).
 
 > ⚠️ Tài liệu này KHÔNG cam kết lợi nhuận. Mọi số backtest phải đọc kèm mục CAVEATS.  
 > Thứ tự ưu tiên tài liệu: `SOURCE_SPEC_V1.md` > `ARCHITECTURE.md` (mục 2 Safety rules thắng khi xung đột) > `archive/`.  

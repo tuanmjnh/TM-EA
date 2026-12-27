@@ -18,6 +18,7 @@ private:
    bool               m_requireCloseBeyondEma;
    int                m_hPullbackEma;
    double             m_point;
+   double             m_pipSize;
    datetime           m_lastSignalBarTime;
 
 public:
@@ -30,6 +31,7 @@ public:
       m_requireCloseBeyondEma = false;
       m_hPullbackEma = INVALID_HANDLE;
       m_point = 0.0;
+      m_pipSize = 0.0;
       m_lastSignalBarTime = 0;
    }
 
@@ -45,6 +47,8 @@ public:
       m_pullbackEmaPeriod = pullbackEmaPeriod;
       m_pullbackBufferPips = pullbackBufferPips;
       m_point = point;
+      int d = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+      m_pipSize = (d == 3 || d == 5) ? (point * 10.0) : point;
       m_requireCloseBeyondEma = requireCloseBeyondEma;
 
       if(pullbackEmaPeriod <= 0 || point <= 0.0)
@@ -110,9 +114,8 @@ public:
          return signal;
       }
 
-      // Convert the configured pip buffer to a price distance. A standard pip is
-      // treated as 10 points for this implementation.
-      double bufferPrice = m_point * (double)m_pullbackBufferPips * 10.0;
+      // Convert the configured pip buffer to a price distance across 2/4 and 3/5 digits.
+      double bufferPrice = m_pipSize * (double)m_pullbackBufferPips;
 
       if(trendState == TREND_STATE_UP)
       {

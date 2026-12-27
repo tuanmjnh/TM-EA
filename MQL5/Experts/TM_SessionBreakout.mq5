@@ -330,13 +330,14 @@ bool TrySession(const int currentServerHour, const datetime dayStart, const doub
       return false;
    }
 
-   // Spread check
+   // Spread check (auto-adjusted for 2/4-digit vs 3/5-digit brokers)
    double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    double currentSpreadPoints = (ask - bid) / g_symbol.Point;
-   if(currentSpreadPoints > (double)Max_Spread_Points)
+   int effMaxSpread = g_symbol.AdjustSpreadPoints(Max_Spread_Points);
+   if(currentSpreadPoints > (double)effMaxSpread)
    {
-      g_logger.Log(StringFormat("SB skip: spread too wide (%.0f > max %d)", currentSpreadPoints, Max_Spread_Points));
+      g_logger.Log(StringFormat("SB skip: spread too wide (%.0f > max %d)", currentSpreadPoints, effMaxSpread));
       return false;
    }
 

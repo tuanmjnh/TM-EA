@@ -83,6 +83,13 @@ def test_hard_risk_gate():
     res_tf = gate.validate(m5_signal, valid_params, context_h1_atr)
     assert res_tf.passed is True, res_tf.violations
 
+    # 6. Auto-adjust spread threshold across 2-digit (MetaQuotes-Demo) and 3-digit (Exness)
+    ctx_2d_ok = context.model_copy(update={"digits": 2, "point": 0.01, "spread_points": 32.0})
+    assert gate.validate(signal, valid_params, ctx_2d_ok).passed is True
+    ctx_2d_bad = context.model_copy(update={"digits": 2, "point": 0.01, "spread_points": 45.0})
+    res_2d_bad = gate.validate(signal, valid_params, ctx_2d_bad)
+    assert res_2d_bad.passed is False and any("SPREAD_EXCEEDED" in v for v in res_2d_bad.violations)
+
     # 6. A genuinely tight SL is still rejected against its own ATR
     tight_signal = signal.model_copy(update={"atr_ref": 40.0})
     res_tight = gate.validate(tight_signal, valid_params, context_h1_atr)
@@ -136,16 +143,48 @@ def test_results_database():
         )
 
 
-def test_provider_router_configuration():
+def test_provider_router_configuration(monkeypatch):
+    from ai_trade.core.provider_router import resolve_provider_key
+
     router = ProviderRouter(
         providers_path="config/ai/providers.json",
         agents_path="config/ai/agents.json"
     )
     assert "tokenharbor" in router.providers
+    assert "google_ai" in router.providers
+    assert "anthropic" in router.providers
+    assert "freellmapi" in router.providers
     assert "technical_specialist" in router.agents
     role_cfg = router.get_role_config("technical_specialist")
     assert role_cfg["provider"] == "tokenharbor"
     assert role_cfg["temperature"] == 0.2
+
+    # Alias normalization (tm-platform compatibility)
+    assert resolve_provider_key("gemini") == "google_ai"
+    assert resolve_provider_key("claude") == "anthropic"
+    assert resolve_provider_key("ollama_local") == "ollama"
+
+    # Zero-delay keyless offline quant fallback & smart rejection of high news risk
+    monkeypatch.delenv("TOKENHARBOR_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+    router_fast = ProviderRouter(offline_only=True)
+    chair_prompt_high_news = (
+        "Bạn là Chủ tịch Hội đồng. Tín hiệu: BUY. "
+        "Bối cảnh thị trường: Session=London Kill-Zone | Regime=TREND_BULL | Tin tức=HIGH. "
+        "Đề xuất: BUY. Giá vào đề xuất: 3600.0 Stop Loss đề xuất: 3590.0 Take Profit đề xuất: 3630.0"
+    )
+    raw, meta = router_fast.call_role("committee_chair", chair_prompt_high_news)
+    assert meta["provider"] == "offline_quant_engine"
+    assert '"verdict": "HOLD"' in raw
+
+    # Env override (AI_PROVIDER=gemini) switches role config dynamically
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    ov_cfg = router_fast.get_role_config("committee_chair")
+    assert ov_cfg["provider"] == "google_ai"
+    assert ov_cfg["model"] == "gemini-2.5-flash"
 
 
 if __name__ == "__main__":

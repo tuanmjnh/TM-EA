@@ -34,6 +34,8 @@ class MarketContext(BaseModel):
     bid: float = 0.0
     ask: float = 0.0
     spread_points: float = 0.0
+    digits: int = 3
+    point: float = 0.001
     atr: float = 0.0
     adx: float = 25.0
     adx_h1: float = 25.0
