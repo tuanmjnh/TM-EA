@@ -20,11 +20,15 @@ private:
    double      m_softDDPct;
    double      m_hedgeLockDDPct;
    double      m_hardStopDDPct;
+   double      m_maxGlobalDDPct;
+   double      m_dailyMaxLossPct;
    int         m_hardStopCooldownSec;
 
    ESafetyMode m_mode;
    datetime    m_haltUntil;
    bool        m_hedgeLocked;
+   int         m_currentDay;
+   double      m_dayStartEquity;
 
 public:
    CSafetyGuard()
@@ -38,11 +42,15 @@ public:
       m_softDDPct = 8.0;
       m_hedgeLockDDPct = 14.0;
       m_hardStopDDPct = 20.0;
+      m_maxGlobalDDPct = 20.0;
+      m_dailyMaxLossPct = 5.0;
       m_hardStopCooldownSec = 86400;
 
       m_mode = SAFE_NORMAL;
       m_haltUntil = 0;
       m_hedgeLocked = false;
+      m_currentDay = -1;
+      m_dayStartEquity = 0.0;
    }
 
    void Configure(const int maxSpreadPoints,
@@ -54,7 +62,9 @@ public:
                   const double softDDPct,
                   const double hedgeLockDDPct,
                   const double hardStopDDPct,
-                  const int hardStopCooldownHours)
+                  const int hardStopCooldownHours,
+                  const double maxGlobalDDPct = 20.0,
+                  const double dailyMaxLossPct = 5.0)
    {
       m_maxSpreadPoints = maxSpreadPoints;
       m_gmtOffsetHours = gmtOffsetHours;
@@ -65,6 +75,8 @@ public:
       m_softDDPct = softDDPct;
       m_hedgeLockDDPct = MathMax(softDDPct + 1.0, hedgeLockDDPct);
       m_hardStopDDPct = MathMax(m_hedgeLockDDPct + 1.0, hardStopDDPct);
+      m_maxGlobalDDPct = MathMax(0.0, maxGlobalDDPct);
+      m_dailyMaxLossPct = MathMax(0.0, dailyMaxLossPct);
       m_hardStopCooldownSec = MathMax(60, hardStopCooldownHours * 3600);
    }
 
@@ -156,7 +168,15 @@ public:
             metrics.maxDrawdownPct = eqDD;
       }
 
-      // Check cooldown expiration after Tier 3 Hard Stop
+      // Update daily anchor equity for Daily Max Loss protection
+      int serverDay = (int)(serverNow / 86400);
+      if(m_currentDay != serverDay || m_dayStartEquity <= 0.0)
+      {
+         m_currentDay = serverDay;
+         m_dayStartEquity = equity;
+      }
+
+      // Check cooldown expiration after Tier 3 Hard / Global / Daily Stop
       if(m_mode == SAFE_HARD_HALTED)
       {
          if(serverNow < m_haltUntil)
@@ -164,7 +184,43 @@ public:
 
          m_mode = SAFE_NORMAL;
          m_hedgeLocked = false;
-         eventMsg = "Hard-stop cooldown ended; trading resumed";
+         metrics.peakEquity = equity;
+         m_dayStartEquity = equity;
+         eventMsg = "Hard-stop cooldown ended; trading resumed (equity baseline reset)";
+      }
+
+      double globalDDPct = 0.0;
+      if(metrics.peakEquity > 0.0 && equity < metrics.peakEquity)
+         globalDDPct = ((metrics.peakEquity - equity) / metrics.peakEquity) * 100.0;
+
+      double dailyLossPct = 0.0;
+      if(m_dayStartEquity > 0.0 && equity < m_dayStartEquity)
+         dailyLossPct = ((m_dayStartEquity - equity) / m_dayStartEquity) * 100.0;
+
+      // Global Equity Drawdown Stop (closes realized-SL bleed loophole)
+      if(m_maxGlobalDDPct > 0.0 && globalDDPct >= m_maxGlobalDDPct)
+      {
+         int closed = (state.totalOrders > 0) ? executor.CloseAllPositions(symbol) : 0;
+         m_mode = SAFE_HARD_HALTED;
+         m_haltUntil = serverNow + (datetime)m_hardStopCooldownSec;
+         m_hedgeLocked = false;
+         metrics.hardStopsTriggered++;
+         eventMsg = StringFormat("GLOBAL EQUITY STOP (PeakDD=%.2f%% >= %.2f%%): Closed %d positions",
+                                 globalDDPct, m_maxGlobalDDPct, closed);
+         return SAFE_HARD_HALTED;
+      }
+
+      // Daily Max Loss Stop (halts until next server day)
+      if(m_dailyMaxLossPct > 0.0 && dailyLossPct >= m_dailyMaxLossPct)
+      {
+         int closed = (state.totalOrders > 0) ? executor.CloseAllPositions(symbol) : 0;
+         m_mode = SAFE_HARD_HALTED;
+         m_haltUntil = (datetime)(((serverNow / 86400) + 1) * 86400);
+         m_hedgeLocked = false;
+         metrics.hardStopsTriggered++;
+         eventMsg = StringFormat("DAILY MAX LOSS STOP (DailyLoss=%.2f%% >= %.2f%%): Closed %d positions, halted until next day",
+                                 dailyLossPct, m_dailyMaxLossPct, closed);
+         return SAFE_HARD_HALTED;
       }
 
       // Reset hedge-lock state once basket is flat
@@ -220,6 +276,19 @@ public:
 
    ESafetyMode Mode() const { return m_mode; }
    bool IsHedgeLocked() const { return m_hedgeLocked; }
+   double GetDayStartEquity() const { return m_dayStartEquity; }
+   bool IsDailyLossHit(const double equity) const
+   {
+      if(m_dailyMaxLossPct <= 0.0 || m_dayStartEquity <= 0.0 || equity >= m_dayStartEquity)
+         return false;
+      return (((m_dayStartEquity - equity) / m_dayStartEquity) * 100.0) >= m_dailyMaxLossPct;
+   }
+   bool IsGlobalDDHit(const double equity, const double peakEquity) const
+   {
+      if(m_maxGlobalDDPct <= 0.0 || peakEquity <= 0.0 || equity >= peakEquity)
+         return false;
+      return (((peakEquity - equity) / peakEquity) * 100.0) >= m_maxGlobalDDPct;
+   }
 };
 
 #endif // TM_EQUILIBRIUM_SAFETYGUARD_MQH

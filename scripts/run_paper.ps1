@@ -2,7 +2,7 @@
 param (
     [string]$Symbol = "XAUUSDm",
     [int]$Interval = 30,
-    [string]$TerminalPath = "",
+    [string]$TerminalPath = "D:\Trading\TM_AI_Trade\terminal64.exe",
     [switch]$NoAI,
     [switch]$FastAI,
     [switch]$AllowOffSession

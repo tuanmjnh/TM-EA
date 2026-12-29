@@ -38,6 +38,18 @@ void TestSafetyGuard()
    Check("Spread <= 350 allowed", guard.CanOpenNewEntry(220.0, tNorm, reason), "true", reason);
    Check("Reseed blocked during rollover", !guard.CanOpenReseed(220.0, tRoll), "false", "blocked");
    Check("Reseed allowed in normal window", guard.CanOpenReseed(220.0, tNorm), "true", "allowed");
+
+   // Global Equity DD Stop check (peak=5000, eq=3900 => 22% >= 20%)
+   Check("Global DD 22% triggers stop", guard.IsGlobalDDHit(3900.0, 5000.0), "true", "hit");
+   Check("Global DD 10% does not trigger", !guard.IsGlobalDDHit(4500.0, 5000.0), "false", "safe");
+
+   // Trim-side grid pause check
+   CDualEngine dual;
+   dual.Configure(0.01, false, 10000.0, 1.2, 0.05, 4, 0.05, 2500, 1.25, 60000, 20.0, true, 10, 60, "TM_EQ", true, 900);
+   dual.NotifySideTrimmed(1, tNorm);
+   Check("BUY grid paused right after BUY trim", dual.IsSideGridPaused(1, tNorm + 60), "true", "paused");
+   Check("SELL grid not paused after BUY trim", !dual.IsSideGridPaused(-1, tNorm + 60), "false", "active");
+   Check("BUY grid resumed after 900s", !dual.IsSideGridPaused(1, tNorm + 901), "false", "resumed");
 }
 
 void TestBasketStateReset()

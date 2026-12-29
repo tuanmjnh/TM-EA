@@ -6,8 +6,8 @@
 //+------------------------------------------------------------------+
 #property copyright "TM-EA"
 #property link      "https://github.com/TM-EA"
-#property version   "1.00"
-#property description "TM_Equilibrium - Two-Way Dual Engine + 3-Stage Auto-SL + Order Balancer + 3-Tier DD Guard"
+#property version   "1.10"
+#property description "TM_Equilibrium - Two-Way Dual Engine + 3-Stage Auto-SL + Order Balancer + Global/Daily DD Guard"
 #property strict
 
 #include "..\Include\TM_EA\SymbolSpecs.mqh"
@@ -24,6 +24,7 @@
 //+------------------------------------------------------------------+
 input group "=== IDENTITY & EXECUTION ==="
 input bool            InpEnabled              = true;      // Enable EA
+input bool            InpDrainMode            = false;     // Drain Mode: stop new entries/reseeds, keep managing open orders until flat
 input int             InpMagicNumber          = 888001;    // Magic Number
 input string          InpTradeComment         = "TM_EQ";   // Trade Comment Prefix
 input bool            InpAutoDetectDigits     = true;      // Auto-scale points for 2-digit (MT5 Demo) & 3-digit (Exness)
@@ -43,11 +44,13 @@ input int             InpMaxOrdersPerSide     = 4;         // Max open orders pe
 input double          InpMaxImbalanceLot      = 0.05;      // Max |BuyLot - SellLot| imbalance cap
 input int             InpMinGridStepPoints    = 2500;      // Min grid step in points (2500 = $2.50 on 3-digit XAUUSDm)
 input double          InpGridATRMult          = 1.25;      // Dynamic step floor = k * ATR(M5)
-input int             InpEmergencySLPoints    = 25000;     // Catastrophe hard SL (25000 = $25.00)
-input double          InpEmergencySLAtrMult   = 10.0;      // Catastrophe SL ATR floor
+input bool            InpUseEmergencySL       = true;      // Place wide catastrophe SL on server (crash/disconnect protection)
+input int             InpEmergencySLPoints    = 60000;     // Catastrophe hard SL (60000 = $60.00 on 3-digit XAUUSDm)
+input double          InpEmergencySLAtrMult   = 20.0;      // Catastrophe SL ATR floor
 input bool            InpAutoReseedEmptySide  = true;      // Re-open empty side after winner closes
 input int             InpCycleCooldownSec     = 10;        // Seconds before seeding next cycle after Basket Close
 input int             InpReseedCooldownSec    = 60;        // Min seconds between empty-side reseeds
+input int             InpTrimSideCooldownSec  = 900;       // Pause grid re-entry on same side after REALIZED_TRIM (seconds)
 
 input group "=== AUTO-SL RATCHET (3 STAGES) ==="
 input bool            InpEnableAutoSL         = true;      // Enable 3-Stage Auto-SL Advancement
@@ -82,8 +85,10 @@ input int             InpRolloverEndGMT       = 23;        // Rollover Blackout 
 input double          InpMinMarginLevelPct    = 500.0;     // Min Margin Level % for new orders
 input double          InpSoftDD_Pct           = 8.0;       // Tier 1: Stop adding losing grid (% Balance)
 input double          InpHedgeLockDD_Pct      = 14.0;      // Tier 2: Neutralize NetLot hedge lock (% Balance)
-input double          InpHardStopDD_Pct       = 20.0;      // Tier 3: Emergency CloseAll & Halt (% Balance)
-input int             InpHardStopCooldownHrs  = 24;        // Cooldown hours after Tier 3 Hard Stop
+input double          InpHardStopDD_Pct       = 20.0;      // Tier 3: Emergency CloseAll & Halt (% Balance floating DD)
+input double          InpMaxGlobalDD_Pct      = 20.0;      // Global Equity Stop from PeakEquity % (0 = disabled)
+input double          InpDailyMaxLoss_Pct     = 5.0;       // Daily Max Loss % from day-start equity (0 = disabled)
+input int             InpHardStopCooldownHrs  = 24;        // Cooldown hours after Tier 3 / Global Hard Stop
 
 input group "=== DISPLAY & REBATE TRACKING ==="
 input bool            InpShowHUD              = true;      // Show live HUD on chart
@@ -200,6 +205,37 @@ string SafetyModeName(const ESafetyMode mode)
    return "UNKNOWN";
 }
 
+#define TM_EQ_VERSION "1.10"
+#define TM_EQ_VER_OBJ "TM_EQ_VER_LABEL"
+
+void CreateVersionLabel()
+{
+   if((bool)MQLInfoInteger(MQL_OPTIMIZATION))
+      return;
+
+   if(ObjectFind(0, TM_EQ_VER_OBJ) < 0)
+      ObjectCreate(0, TM_EQ_VER_OBJ, OBJ_LABEL, 0, 0, 0);
+
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_CORNER, CORNER_RIGHT_UPPER);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_ANCHOR, ANCHOR_RIGHT_UPPER);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_XDISTANCE, 12);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_YDISTANCE, 24);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_COLOR, clrGold);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_FONTSIZE, 9);
+   ObjectSetString(0, TM_EQ_VER_OBJ, OBJPROP_FONT, "Consolas");
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, TM_EQ_VER_OBJ, OBJPROP_HIDDEN, true);
+   ObjectSetString(0, TM_EQ_VER_OBJ, OBJPROP_TEXT,
+                   StringFormat("TM_Equilibrium v%s%s", TM_EQ_VERSION, InpDrainMode ? " [DRAIN]" : ""));
+   ChartRedraw(0);
+}
+
+void RemoveVersionLabel()
+{
+   if(ObjectFind(0, TM_EQ_VER_OBJ) >= 0)
+      ObjectDelete(0, TM_EQ_VER_OBJ);
+}
+
 //+------------------------------------------------------------------+
 //| Render Mini HUD on Chart                                         |
 //+------------------------------------------------------------------+
@@ -221,16 +257,17 @@ void UpdateHUD(const ESafetyMode mode, const double spreadPts, const double atrM
    if(InpRebatePerLot > 0.0)
       rebateLine = StringFormat(" | Est.Rebate: %.2f %s", g_metrics.totalTradedLots * InpRebatePerLot, cur);
 
+   string drainTag = InpDrainMode ? " [DRAINING - No New Entries]" : "";
    string hud = StringFormat(
-      "=== TM_Equilibrium v1.00 (%s | %dd, Scale %.1fx | Magic %d) ===\n"
+      "=== TM_Equilibrium v%s (%s | %dd, Scale %.1fx | Magic %d)%s ===\n"
       "Mode: %s | Spread: %.0f / %d pts ($%.2f) | ATR(M5): %.3f\n"
-      "Balance: %.2f %s | Equity: %.2f %s | MaxDD: %.2f%%\n"
+      "Balance: %.2f %s | Equity: %.2f %s | MaxDD: %.2f%% | Peak: %.2f\n"
       "Orders: BUY=%d (%.2f lot, %.2f) | SELL=%d (%.2f lot, %.2f)\n"
       "NetLot: %+.2f | Open: %+.2f | CycleNet: %+.2f %s\n"
       "Cycles: %d | PairsBalanced: %d | SL Moves: %d | TradedLots: %.2f%s",
-      _Symbol, g_specs.Digits, g_pointScale, InpMagicNumber,
+      TM_EQ_VERSION, _Symbol, g_specs.Digits, g_pointScale, InpMagicNumber, drainTag,
       SafetyModeName(mode), spreadPts, g_effMaxSpreadPts, spreadPts * g_specs.Point, atrM5,
-      bal, cur, eq, cur, g_metrics.maxDrawdownPct,
+      bal, cur, eq, cur, g_metrics.maxDrawdownPct, g_metrics.peakEquity,
       g_state.buyCount, g_state.buyLot, g_state.buyProfit,
       g_state.sellCount, g_state.sellLot, g_state.sellProfit,
       g_state.netLot, g_state.totalProfit, g_state.cycleNetProfit, cur,
@@ -363,7 +400,8 @@ int OnInit()
 
    g_safety.Configure(g_effMaxSpreadPts, InpBrokerGMTOffset, InpBlockRollover,
                       InpRolloverStartGMT, InpRolloverEndGMT, InpMinMarginLevelPct,
-                      InpSoftDD_Pct, InpHedgeLockDD_Pct, InpHardStopDD_Pct, InpHardStopCooldownHrs);
+                      InpSoftDD_Pct, InpHedgeLockDD_Pct, InpHardStopDD_Pct, InpHardStopCooldownHrs,
+                      InpMaxGlobalDD_Pct, InpDailyMaxLoss_Pct);
 
    g_slRatchet.Configure(InpMagicNumber, InpEnableAutoSL,
                          effBeTriggerPts, effBeBufferPts, InpBE_AtrMult,
@@ -379,7 +417,8 @@ int OnInit()
    g_dual.Configure(InpInitialLot, InpAutoScaleLot, InpCapitalPerMinLot,
                     InpLotMultiplier, InpMaxLotPerOrder, InpMaxOrdersPerSide, InpMaxImbalanceLot,
                     g_effMinGridStepPts, InpGridATRMult, effEmergencySLPts, InpEmergencySLAtrMult,
-                    InpAutoReseedEmptySide, InpCycleCooldownSec, InpReseedCooldownSec, InpTradeComment);
+                    InpAutoReseedEmptySide, InpCycleCooldownSec, InpReseedCooldownSec, InpTradeComment,
+                    InpUseEmergencySL, InpTrimSideCooldownSec);
 
    g_atrHandle = iATR(_Symbol, InpATR_TF, InpATR_Period);
    if(g_atrHandle == INVALID_HANDLE)
@@ -396,6 +435,7 @@ int OnInit()
                 AccountInfoString(ACCOUNT_CURRENCY), g_initBalance, InpInitialLot,
                 InpSoftDD_Pct, InpHedgeLockDD_Pct, InpHardStopDD_Pct));
 
+   CreateVersionLabel();
    return INIT_SUCCEEDED;
 }
 
@@ -411,6 +451,7 @@ void OnDeinit(const int reason)
    }
    DumpTesterStats();
    g_logger.Deinit();
+   RemoveVersionLabel();
    Comment("");
 }
 
@@ -455,7 +496,8 @@ void OnTick()
 
    // 4. Order Balancing & Cycle Net Take Profit
    string balanceMsg = "";
-   int balRes = g_balancer.TryBalanceAndTakeProfit(g_executor, _Symbol, g_state, mode, g_metrics, balanceMsg);
+   int trimmedSide = 0;
+   int balRes = g_balancer.TryBalanceAndTakeProfit(g_executor, _Symbol, g_state, mode, g_metrics, balanceMsg, trimmedSide);
    if(balRes > 0)
    {
       g_logger.Log(balanceMsg);
@@ -464,18 +506,26 @@ void OnTick()
          g_dual.NotifyBasketClosed(now);
          g_cycleStartTime = 0;
       }
+      else if(trimmedSide != 0)
+      {
+         g_dual.NotifySideTrimmed(trimmedSide, now);
+      }
 
       SyncBasketAndCycleState(now);
    }
 
    // 5. Execute Dual-Sided Grid / Reseed / Tier-2 Hedge Lock
-   string dualMsg = "";
-   int opened = g_dual.ExecuteStep(g_executor, _Symbol, g_specs, g_state, mode, g_safety,
-                                   atrM5, spreadPts, now, g_metrics, dualMsg);
-   if(opened > 0 && dualMsg != "")
+   // In DrainMode, block all new entries/reseeds/grid adds (allow only Tier-2 HedgeLock if needed)
+   if(!InpDrainMode || mode == SAFE_HEDGE_LOCKED)
    {
-      g_logger.Log(dualMsg);
-      SyncBasketAndCycleState(now);
+      string dualMsg = "";
+      int opened = g_dual.ExecuteStep(g_executor, _Symbol, g_specs, g_state, mode, g_safety,
+                                      atrM5, spreadPts, now, g_metrics, dualMsg);
+      if(opened > 0 && dualMsg != "")
+      {
+         g_logger.Log(dualMsg);
+         SyncBasketAndCycleState(now);
+      }
    }
 
    UpdateHUD(mode, spreadPts, atrM5);

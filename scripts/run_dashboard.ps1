@@ -2,7 +2,7 @@
 param (
     [switch]$Sync = $true,
     [int]$Days = 30,
-    [string]$TerminalPath = "",
+    [string]$TerminalPath = "D:\Trading\TM_AI_Trade\terminal64.exe",
     [double]$InitialEquity = 5000.0,
     [string]$Currency = "USD"
 )

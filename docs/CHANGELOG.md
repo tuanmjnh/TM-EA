@@ -5,6 +5,12 @@
 ---
 
 ```yaml
+[2026-12-28] - v5.7 (DEDICATED AI TRADE PORTABLE INSTANCE & LAUNCHER PINNING)
+Thay doi:
+  - Tạo bản MT5 `/portable` sạch dữ liệu riêng cho AI Trade tại `D:\Trading\TM_AI_Trade\` kèm shortcut `Run_TM_AI_Trade.lnk`.
+  - Khóa cứng đường dẫn mặc định `--terminal-path "D:\Trading\TM_AI_Trade\terminal64.exe"` trên toàn bộ launcher: `scripts/run_live.bat`, `scripts/run_live.cmd`, `scripts/run_paper.bat`, `scripts/run_paper.cmd`, `scripts/run_live.ps1`, `scripts/run_paper.ps1`, `scripts/run_dashboard.ps1` (tránh bắt nhầm sang các app MT5 `/portable` khác đang mở song song).
+  - Tạo file `.env` (bị chặn bởi `.gitignore`) cấu hình sẵn `MT5_TERMINAL_PATH` và `AI_PROVIDER=freellmapi`, cập nhật `.env.example` và hướng dẫn chi tiết tại `docs/USER_GUIDE.md` Mục 13.
+
 [2026-12-27] - v5.6 (SECURITY, PERFORMANCE, REAL ADX, REBATE HUD & MULTI-MT5 SYNC)
 Thay doi:
   - Bảo mật (P0): Bổ sung `.env`, `.env.*` (giữ `!.env.example`) vào `.gitignore`.

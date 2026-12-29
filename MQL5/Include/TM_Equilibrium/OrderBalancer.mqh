@@ -80,15 +80,18 @@ public:
       m_useCloseBy = useCloseBy;
    }
 
-   // Returns: 0 = no action, 1 = pair balanced, 2 = full basket closed
+   // Returns: 0 = no action, 1 = pair balanced / trimmed, 2 = full basket closed
+   // trimmedSide: 0 = none, 1 = BUY loser trimmed via REALIZED_TRIM, -1 = SELL loser trimmed
    int TryBalanceAndTakeProfit(CTradeExecutor &executor,
                                  const string symbol,
                                  const SBasketState &state,
                                  const ESafetyMode safetyMode,
                                  SEquilibriumMetrics &metrics,
-                                 string &actionDesc)
+                                 string &actionDesc,
+                                 int &trimmedSide)
    {
       actionDesc = "";
+      trimmedSide = 0;
       if(state.totalOrders == 0)
          return 0;
 
@@ -133,6 +136,7 @@ public:
             if(m_trade.PositionClose(wLoser.ticket))
             {
                metrics.pairsBalanced++;
+               trimmedSide = (wLoser.type == POSITION_TYPE_BUY) ? 1 : -1;
                actionDesc = StringFormat("REALIZED_TRIM: Closed loser #%I64u (%.2f) via cycleRealized (+%.2f)",
                                          wLoser.ticket, wLoser.netProfit, state.cycleRealized);
                return 1;
@@ -236,6 +240,17 @@ public:
       }
 
       return 0;
+   }
+
+   int TryBalanceAndTakeProfit(CTradeExecutor &executor,
+                                 const string symbol,
+                                 const SBasketState &state,
+                                 const ESafetyMode safetyMode,
+                                 SEquilibriumMetrics &metrics,
+                                 string &actionDesc)
+   {
+      int trimmedSide = 0;
+      return TryBalanceAndTakeProfit(executor, symbol, state, safetyMode, metrics, actionDesc, trimmedSide);
    }
 };
 

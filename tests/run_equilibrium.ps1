@@ -62,6 +62,7 @@ ShutdownTerminal=1
 
 [TesterInputs]
 InpEnabled=true||false||0||true||N
+InpDrainMode=false||false||0||true||N
 InpMagicNumber=888001||888001||1||8880010||N
 InpTradeComment=TM_EQ
 InpDeviationPoints=25||25||1||100||N
@@ -76,11 +77,13 @@ InpMaxOrdersPerSide=$MaxOrdersPerSide||$MaxOrdersPerSide||1||10||N
 InpMaxImbalanceLot=$MaxImbalanceLot||$MaxImbalanceLot||0.01||1.0||N
 InpMinGridStepPoints=$MinGridStepPoints||$MinGridStepPoints||100||20000||N
 InpGridATRMult=$GridATRMult||$GridATRMult||0.2||5.0||N
-InpEmergencySLPoints=25000||25000||1000||100000||N
-InpEmergencySLAtrMult=10.0||10.0||3.0||30.0||N
+InpUseEmergencySL=true||false||0||true||N
+InpEmergencySLPoints=60000||60000||1000||150000||N
+InpEmergencySLAtrMult=20.0||20.0||3.0||40.0||N
 InpAutoReseedEmptySide=true||false||0||true||N
 InpCycleCooldownSec=10||10||0||600||N
 InpReseedCooldownSec=60||60||5||600||N
+InpTrimSideCooldownSec=900||900||0||7200||N
 InpEnableAutoSL=true||false||0||true||N
 InpBE_TriggerPoints=$BETriggerPoints||$BETriggerPoints||100||10000||N
 InpBE_AtrMult=0.80||0.80||0.1||3.0||N
@@ -110,6 +113,8 @@ InpMinMarginLevelPct=500.0||500.0||100.0||2000.0||N
 InpSoftDD_Pct=$SoftDD||$SoftDD||1.0||25.0||N
 InpHedgeLockDD_Pct=$HedgeLockDD||$HedgeLockDD||2.0||25.0||N
 InpHardStopDD_Pct=$HardStopDD||$HardStopDD||5.0||50.0||N
+InpMaxGlobalDD_Pct=20.0||20.0||0.0||50.0||N
+InpDailyMaxLoss_Pct=5.0||5.0||0.0||25.0||N
 InpHardStopCooldownHrs=24||24||1||168||N
 InpShowHUD=false||false||0||true||N
 "@

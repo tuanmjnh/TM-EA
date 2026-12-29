@@ -620,12 +620,23 @@ Mặc định Windows chỉ cho mở 1 cửa sổ MT5 cho cùng 1 thư mục d�
    * Với cờ `/portable`, mỗi app MT5 sẽ lưu riêng dữ liệu (`MQL5\`, `config\`, `bases\`) ngay bên trong thư mục của nó, không đụng chạm nhau và mở song song nhiều cửa sổ cùng lúc được.
 3. **Đồng bộ toàn bộ 9 bot vào từng Instance:**
    * Copy 2 thư mục `Experts\TM\` và `Include\` (hoặc dùng `junction` bằng `mklink /J`) vào `<Thư_mục_MT5_Instance>\MQL5\`, sau đó đăng nhập từng tài khoản riêng biệt ở mỗi app MT5.
-4. **Nếu chạy kèm bot Python (`ai_trade.runner`):**
-   * Truyền thẳng `--terminal-path` (hoặc đặt `$env:MT5_TERMINAL_PATH`), kết hợp `--no-ai` nếu chưa có API key, hoặc cấu hình provider trong [`.env.example`](file:///d:/Applications/TM-EA/.env.example) (copy thành `.env` để dùng `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `FREELLMAPI_API_KEY`, `AI_PROVIDER`...):
+4. **Nếu chạy kèm bot Python (`ai_trade.runner`) — dùng instance riêng `D:\Trading\TM_AI_Trade\`:**
+   * Mở `D:\Trading\TM_AI_Trade\Run_TM_AI_Trade.lnk` (giữ `/portable`), đăng nhập tài khoản riêng cho AI Trade và bật **Algo Trading** màu xanh lá (**không cần** gắn thêm EA MQL5 nào vào app này).
+   * Tạo/mở file [`.env`](file:///d:/Applications/TM-EA/.env) (copy từ [`.env.example`](file:///d:/Applications/TM-EA/.env.example), đã được chặn trong `.gitignore`), điền API key của bạn (**không dán key vào chat**):
+     * **FreeLLMAPI local (cổng `31415`):** `AI_PROVIDER=freellmapi` + `FREELLMAPI_API_KEY=<key>`
+     * **Google Gemini API:** `AI_PROVIDER=google_ai` + `AI_MODEL=gemini-2.5-flash` + `GEMINI_API_KEY=<key>`
+     * **Các provider khác (chuẩn `tm-platform`):** `openai`, `anthropic` (adapter `/v1/messages`), `deepseek`, `openrouter`, `groq`, `xai`, `mistral`, `ollama`, `lm_studio`, `vllm`...
+   * Toàn bộ launcher [run_live.bat](file:///d:/Applications/TM-EA/scripts/run_live.bat), [run_live.cmd](file:///d:/Applications/TM-EA/scripts/run_live.cmd), [run_paper.bat](file:///d:/Applications/TM-EA/scripts/run_paper.bat), [run_paper.cmd](file:///d:/Applications/TM-EA/scripts/run_paper.cmd), [run_live.ps1](file:///d:/Applications/TM-EA/scripts/run_live.ps1), [run_paper.ps1](file:///d:/Applications/TM-EA/scripts/run_paper.ps1) và [run_dashboard.ps1](file:///d:/Applications/TM-EA/scripts/run_dashboard.ps1) đã **mặc định trỏ cứng vào `D:\Trading\TM_AI_Trade\terminal64.exe`** để không bao giờ bắt nhầm sang các app MT5 khác đang mở song song:
      ```powershell
-     python -m ai_trade.runner --mode live --terminal-path "D:\Trading\TM_SessionBreakout\terminal64.exe"
-     # Hoặc chạy lọc quy tắc không tốn thời gian chờ API:
-     python -m ai_trade.runner --mode paper --no-ai
+     # Chạy trực tiếp với .env (mặc định dùng D:\Trading\TM_AI_Trade\terminal64.exe):
+     .\scripts\run_live.bat
+     # Tiết kiệm ~80% token (chỉ gọi 1 lượt Chủ tịch):
+     .\scripts\run_live.ps1 -FastAI
+     # Chạy lọc quy tắc tức thì không cần API key:
+     .\scripts\run_paper.ps1 -NoAI
+     # Đồng bộ & xem Dashboard theo đúng vốn/tiền tệ:
+     .\scripts\run_dashboard.ps1 -InitialEquity 5000 -Currency USD
      ```
+   * **Đồng bộ 9 bot MQL5 sau khi sửa code:** Chạy 1 lệnh [sync_trading_instances.ps1](file:///d:/Applications/TM-EA/scripts/sync_trading_instances.ps1) để tự compile `MetaEditor64` và đẩy `.ex5`/`.mq5` + `Include` sang cả MT5 chính lẫn toàn bộ `D:\Trading\TM_*`.
 5. **Tối ưu RAM/CPU khi mở nhiều MT5:**
    * Trong từng MT5: `Tools → Options → Charts` → giảm `Max bars in chart` xuống `5000` (hoặc `10000`), ẩn các cặp tiền không giao dịch trong `Market Watch` (`Hide All` rồi chỉ bật `XAUUSDm` / `XAUUSD`), tắt âm thanh thông báo ở tab `Events`.

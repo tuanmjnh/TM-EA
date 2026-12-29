@@ -22,16 +22,20 @@ private:
    double m_maxImbalanceLot;
    int    m_minGridStepPts;
    double m_gridAtrMult;
+   bool   m_useEmergencySL;
    int    m_emergencySLPts;
    double m_emergencySLAtrMult;
    bool   m_autoReseedEmptySide;
    int    m_cycleCooldownSec;
    int    m_reseedCooldownSec;
+   int    m_trimSideCooldownSec;
    string m_commentPrefix;
 
    datetime m_lastBasketCloseTime;
    datetime m_lastBuyOpenTime;
    datetime m_lastSellOpenTime;
+   datetime m_buyGridPauseUntil;
+   datetime m_sellGridPauseUntil;
    bool     m_hedgeExecutedForLock;
 
    double NormalizeLot(const double rawLot, const CSymbolSpecs &specs) const
@@ -61,6 +65,9 @@ private:
                              const CSymbolSpecs &specs,
                              const double atrM5) const
    {
+      if(!m_useEmergencySL)
+         return 0.0;
+
       double slDist = MathMax((double)m_emergencySLPts * specs.Point, atrM5 * m_emergencySLAtrMult);
       double minDist = (double)specs.StopLevelPoints * specs.Point;
       if(slDist < minDist * 1.5)
@@ -82,16 +89,20 @@ public:
       m_maxImbalanceLot = 0.05;
       m_minGridStepPts = 2500;
       m_gridAtrMult = 1.25;
-      m_emergencySLPts = 25000;
-      m_emergencySLAtrMult = 10.0;
+      m_useEmergencySL = true;
+      m_emergencySLPts = 60000;
+      m_emergencySLAtrMult = 20.0;
       m_autoReseedEmptySide = true;
       m_cycleCooldownSec = 10;
       m_reseedCooldownSec = 60;
+      m_trimSideCooldownSec = 900;
       m_commentPrefix = "TM_EQ";
 
       m_lastBasketCloseTime = 0;
       m_lastBuyOpenTime = 0;
       m_lastSellOpenTime = 0;
+      m_buyGridPauseUntil = 0;
+      m_sellGridPauseUntil = 0;
       m_hedgeExecutedForLock = false;
    }
 
@@ -109,7 +120,9 @@ public:
                   const bool autoReseedEmptySide,
                   const int cycleCooldownSec,
                   const int reseedCooldownSec,
-                  const string commentPrefix)
+                  const string commentPrefix,
+                  const bool useEmergencySL = true,
+                  const int trimSideCooldownSec = 900)
    {
       m_initialLot = initialLot;
       m_autoScaleLot = autoScaleLot;
@@ -120,18 +133,39 @@ public:
       m_maxImbalanceLot = MathMax(0.01, maxImbalanceLot);
       m_minGridStepPts = MathMax(100, minGridStepPts);
       m_gridAtrMult = MathMax(0.2, gridAtrMult);
+      m_useEmergencySL = useEmergencySL;
       m_emergencySLPts = MathMax(1000, emergencySLPts);
       m_emergencySLAtrMult = MathMax(3.0, emergencySLAtrMult);
       m_autoReseedEmptySide = autoReseedEmptySide;
       m_cycleCooldownSec = MathMax(0, cycleCooldownSec);
       m_reseedCooldownSec = MathMax(5, reseedCooldownSec);
+      m_trimSideCooldownSec = MathMax(0, trimSideCooldownSec);
       m_commentPrefix = commentPrefix;
    }
 
    void NotifyBasketClosed(const datetime now)
    {
       m_lastBasketCloseTime = now;
+      m_buyGridPauseUntil = 0;
+      m_sellGridPauseUntil = 0;
       m_hedgeExecutedForLock = false;
+   }
+
+   void NotifySideTrimmed(const int side, const datetime now)
+   {
+      if(m_trimSideCooldownSec <= 0)
+         return;
+      if(side > 0)
+         m_buyGridPauseUntil = now + (datetime)m_trimSideCooldownSec;
+      else if(side < 0)
+         m_sellGridPauseUntil = now + (datetime)m_trimSideCooldownSec;
+   }
+
+   bool IsSideGridPaused(const int side, const datetime now) const
+   {
+      if(side > 0) return (now < m_buyGridPauseUntil);
+      if(side < 0) return (now < m_sellGridPauseUntil);
+      return false;
    }
 
    int ExecuteStep(CTradeExecutor &executor,
@@ -287,6 +321,7 @@ public:
       // Expand BUY grid if price dropped by stepDist below lowest BUY
       if(state.buyCount > 0 && state.buyCount < m_maxOrdersPerSide &&
          (now - m_lastBuyOpenTime) >= 15 &&
+         now >= m_buyGridPauseUntil &&
          ask <= (state.lowestBuy - stepDist))
       {
          double nextLot = NormalizeLot(baseLot * MathPow(m_lotMult, state.buyCount), specs);
@@ -309,6 +344,7 @@ public:
       // Expand SELL grid if price rose by stepDist above highest SELL
       if(state.sellCount > 0 && state.sellCount < m_maxOrdersPerSide &&
          (now - m_lastSellOpenTime) >= 15 &&
+         now >= m_sellGridPauseUntil &&
          bid >= (state.highestSell + stepDist))
       {
          double nextLot = NormalizeLot(baseLot * MathPow(m_lotMult, state.sellCount), specs);
