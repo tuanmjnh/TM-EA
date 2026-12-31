@@ -88,10 +88,10 @@ public:
    }
 
    bool OpenBuy(const string symbol, const double volume, const double stopLoss, const double takeProfit,
-                const string comment, ulong &ticket)
+                const string comment, ulong &ticket, const bool allowZeroSL = false)
    {
       ticket = 0;
-      if(volume <= 0.0 || stopLoss <= 0.0)
+      if(volume <= 0.0 || (!allowZeroSL && stopLoss <= 0.0))
          return false;
 
       if(!m_trade.Buy(volume, symbol, 0.0, stopLoss, takeProfit, comment))
@@ -105,10 +105,10 @@ public:
    }
 
    bool OpenSell(const string symbol, const double volume, const double stopLoss, const double takeProfit,
-                 const string comment, ulong &ticket)
+                 const string comment, ulong &ticket, const bool allowZeroSL = false)
    {
       ticket = 0;
-      if(volume <= 0.0 || stopLoss <= 0.0)
+      if(volume <= 0.0 || (!allowZeroSL && stopLoss <= 0.0))
          return false;
 
       if(!m_trade.Sell(volume, symbol, 0.0, stopLoss, takeProfit, comment))

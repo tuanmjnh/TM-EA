@@ -6,8 +6,8 @@
 //+------------------------------------------------------------------+
 #property copyright "TM-EA"
 #property link      "https://github.com/TM-EA"
-#property version   "1.10"
-#property description "TM_Equilibrium - Two-Way Dual Engine + 3-Stage Auto-SL + Order Balancer + Global/Daily DD Guard"
+#property version   "1.23"
+#property description "TM_Equilibrium - Trend-Biased Dual Pair + Auto-SL Profit Ratchet + Order Balancer + Global/Daily DD Guard"
 #property strict
 
 #include "..\Include\TM_EA\SymbolSpecs.mqh"
@@ -41,16 +41,25 @@ input double          InpMaxLotPerOrder       = 0.05;      // Max Lot per single
 
 input group "=== DUAL-SIDED GRID ENGINE ==="
 input int             InpMaxOrdersPerSide     = 4;         // Max open orders per side (BUY / SELL)
-input double          InpMaxImbalanceLot      = 0.05;      // Max |BuyLot - SellLot| imbalance cap
+input double          InpMaxImbalanceLot      = 0.03;      // Max |BuyLot - SellLot| imbalance cap (tight balanced default)
 input int             InpMinGridStepPoints    = 2500;      // Min grid step in points (2500 = $2.50 on 3-digit XAUUSDm)
 input double          InpGridATRMult          = 1.25;      // Dynamic step floor = k * ATR(M5)
-input bool            InpUseEmergencySL       = true;      // Place wide catastrophe SL on server (crash/disconnect protection)
-input int             InpEmergencySLPoints    = 60000;     // Catastrophe hard SL (60000 = $60.00 on 3-digit XAUUSDm)
-input double          InpEmergencySLAtrMult   = 20.0;      // Catastrophe SL ATR floor
+input bool            InpUseEmergencySL       = false;     // Place hard negative SL on server (false = no negative SL; rely on DD/Hedge guards)
+input int             InpEmergencySLPoints    = 60000;     // Catastrophe hard SL if enabled (60000 = $60.00 on 3-digit XAUUSDm)
+input double          InpEmergencySLAtrMult   = 20.0;      // Catastrophe SL ATR floor if enabled
 input bool            InpAutoReseedEmptySide  = true;      // Re-open empty side after winner closes
 input int             InpCycleCooldownSec     = 10;        // Seconds before seeding next cycle after Basket Close
 input int             InpReseedCooldownSec    = 60;        // Min seconds between empty-side reseeds
 input int             InpTrimSideCooldownSec  = 900;       // Pause grid re-entry on same side after REALIZED_TRIM (seconds)
+
+input group "=== TREND-BIASED PAIR LOT SIZING ==="
+input bool            InpEnableTrendBias      = true;      // Skew seed/reseed pair lot toward trend direction
+input ENUM_TIMEFRAMES InpTrendTF              = PERIOD_M15;// Timeframe for trend EMA detection
+input int             InpTrendFastEMA         = 21;        // Fast EMA period
+input int             InpTrendSlowEMA         = 50;        // Slow EMA period
+input double          InpTrendLotExtra        = 0.01;      // Extra lot added to trend side (0 = use multiplier)
+input double          InpTrendLotMult         = 1.50;      // Trend-side lot multiplier (when TrendLotExtra = 0)
+input double          InpTrendMinGapATR       = 0.15;      // Min |FastEMA-SlowEMA| / ATR to confirm trend (else equal lots)
 
 input group "=== AUTO-SL RATCHET (3 STAGES) ==="
 input bool            InpEnableAutoSL         = true;      // Enable 3-Stage Auto-SL Advancement
@@ -67,12 +76,12 @@ input int             InpTrailStepPoints      = 150;       // Min SL modificatio
 
 input group "=== ORDER BALANCING & TAKE PROFIT ==="
 input bool            InpUsePctTarget         = true;      // Use % of Balance for Basket/Pair Targets
-input double          InpBasketTargetPct      = 0.04;      // Full Cycle Net Profit Target (% of Balance, 0.04% = 4 USC / 10k)
-input double          InpBasketTargetMoney    = 4.0;       // Fixed Cycle Target (USC/USD if UsePctTarget=false)
-input double          InpMinBasketMoney       = 2.5;       // Min Floor for Cycle Close (USC/USD)
+input double          InpBasketTargetPct      = 0.10;      // Full Cycle Net Profit Target (% of Balance, S2 optimal)
+input double          InpBasketTargetMoney    = 5.0;       // Fixed Cycle Target (USC/USD if UsePctTarget=false)
+input double          InpMinBasketMoney       = 5.0;       // Min Floor for Cycle Close (USC/USD)
 input bool            InpEnablePairBalancing  = true;      // Enable Pair/Multi-Winner Offset Balancing
-input double          InpPairTargetPct        = 0.02;      // Min Net Profit (% Balance) to close offset pair
-input double          InpMinPairMoney         = 1.0;       // Min Floor for Pair Close (USC/USD)
+input double          InpPairTargetPct        = 0.04;      // Min Net Profit (% Balance) to close offset pair
+input double          InpMinPairMoney         = 2.0;       // Min Floor for Pair Close (USC/USD)
 input int             InpMinOrdersForPair     = 3;         // Min total open orders before Pair Balancing
 input bool            InpUseCloseBy           = true;      // Use PositionCloseBy for opposite equal-lot pairs
 
@@ -87,7 +96,7 @@ input double          InpSoftDD_Pct           = 8.0;       // Tier 1: Stop addin
 input double          InpHedgeLockDD_Pct      = 14.0;      // Tier 2: Neutralize NetLot hedge lock (% Balance)
 input double          InpHardStopDD_Pct       = 20.0;      // Tier 3: Emergency CloseAll & Halt (% Balance floating DD)
 input double          InpMaxGlobalDD_Pct      = 20.0;      // Global Equity Stop from PeakEquity % (0 = disabled)
-input double          InpDailyMaxLoss_Pct     = 5.0;       // Daily Max Loss % from day-start equity (0 = disabled)
+input double          InpDailyMaxLoss_Pct     = 0.0;       // Daily Max Loss % (0 = disabled so HedgeLock 14% manages swings; MaxGlobalDD 20% stays active)
 input int             InpHardStopCooldownHrs  = 24;        // Cooldown hours after Tier 3 / Global Hard Stop
 
 input group "=== DISPLAY & REBATE TRACKING ==="
@@ -109,6 +118,8 @@ SBasketState        g_state;
 SEquilibriumMetrics g_metrics;
 
 int                 g_atrHandle = INVALID_HANDLE;
+int                 g_fastEmaHandle = INVALID_HANDLE;
+int                 g_slowEmaHandle = INVALID_HANDLE;
 double              g_initBalance = 0.0;
 datetime            g_lastHudUpdate = 0;
 datetime            g_cycleStartTime = 0;
@@ -191,6 +202,35 @@ double GetCurrentATR()
 }
 
 //+------------------------------------------------------------------+
+//| Helper: Trend Direction (+1 UP, -1 DOWN, 0 FLAT)                 |
+//+------------------------------------------------------------------+
+int GetTrendDirection(const double atrRef)
+{
+   if(!InpEnableTrendBias || g_fastEmaHandle == INVALID_HANDLE || g_slowEmaHandle == INVALID_HANDLE)
+      return 0;
+
+   double fBuf[], sBuf[];
+   ArraySetAsSeries(fBuf, true);
+   ArraySetAsSeries(sBuf, true);
+   if(CopyBuffer(g_fastEmaHandle, 0, 1, 1, fBuf) != 1 || CopyBuffer(g_slowEmaHandle, 0, 1, 1, sBuf) != 1)
+      return 0;
+
+   double diff = fBuf[0] - sBuf[0];
+   double minGap = MathMax(0.0, atrRef * InpTrendMinGapATR);
+   double mid = (SymbolInfoDouble(_Symbol, SYMBOL_BID) + SymbolInfoDouble(_Symbol, SYMBOL_ASK)) * 0.5;
+   if(diff > minGap && mid >= fBuf[0]) return 1;
+   if(diff < -minGap && mid <= fBuf[0]) return -1;
+   return 0;
+}
+
+string TrendDirName(const int dir)
+{
+   if(dir > 0) return "UP (+BUY)";
+   if(dir < 0) return "DOWN (+SELL)";
+   return "FLAT (1:1)";
+}
+
+//+------------------------------------------------------------------+
 //| Helper: Format Safety Mode String                                |
 //+------------------------------------------------------------------+
 string SafetyModeName(const ESafetyMode mode)
@@ -205,7 +245,7 @@ string SafetyModeName(const ESafetyMode mode)
    return "UNKNOWN";
 }
 
-#define TM_EQ_VERSION "1.10"
+#define TM_EQ_VERSION "1.23"
 #define TM_EQ_VER_OBJ "TM_EQ_VER_LABEL"
 
 void CreateVersionLabel()
@@ -239,7 +279,7 @@ void RemoveVersionLabel()
 //+------------------------------------------------------------------+
 //| Render Mini HUD on Chart                                         |
 //+------------------------------------------------------------------+
-void UpdateHUD(const ESafetyMode mode, const double spreadPts, const double atrM5)
+void UpdateHUD(const ESafetyMode mode, const double spreadPts, const double atrM5, const int trendDir)
 {
    if(!InpShowHUD || (bool)MQLInfoInteger(MQL_OPTIMIZATION))
       return;
@@ -260,13 +300,15 @@ void UpdateHUD(const ESafetyMode mode, const double spreadPts, const double atrM
    string drainTag = InpDrainMode ? " [DRAINING - No New Entries]" : "";
    string hud = StringFormat(
       "=== TM_Equilibrium v%s (%s | %dd, Scale %.1fx | Magic %d)%s ===\n"
-      "Mode: %s | Spread: %.0f / %d pts ($%.2f) | ATR(M5): %.3f\n"
+      "Mode: %s | Trend: %s | HardSL: %s\n"
+      "Spread: %.0f / %d pts ($%.2f) | ATR(M5): %.3f\n"
       "Balance: %.2f %s | Equity: %.2f %s | MaxDD: %.2f%% | Peak: %.2f\n"
       "Orders: BUY=%d (%.2f lot, %.2f) | SELL=%d (%.2f lot, %.2f)\n"
       "NetLot: %+.2f | Open: %+.2f | CycleNet: %+.2f %s\n"
       "Cycles: %d | PairsBalanced: %d | SL Moves: %d | TradedLots: %.2f%s",
       TM_EQ_VERSION, _Symbol, g_specs.Digits, g_pointScale, InpMagicNumber, drainTag,
-      SafetyModeName(mode), spreadPts, g_effMaxSpreadPts, spreadPts * g_specs.Point, atrM5,
+      SafetyModeName(mode), TrendDirName(trendDir), (InpUseEmergencySL ? "ON" : "OFF"),
+      spreadPts, g_effMaxSpreadPts, spreadPts * g_specs.Point, atrM5,
       bal, cur, eq, cur, g_metrics.maxDrawdownPct, g_metrics.peakEquity,
       g_state.buyCount, g_state.buyLot, g_state.buyProfit,
       g_state.sellCount, g_state.sellLot, g_state.sellProfit,
@@ -418,13 +460,25 @@ int OnInit()
                     InpLotMultiplier, InpMaxLotPerOrder, InpMaxOrdersPerSide, InpMaxImbalanceLot,
                     g_effMinGridStepPts, InpGridATRMult, effEmergencySLPts, InpEmergencySLAtrMult,
                     InpAutoReseedEmptySide, InpCycleCooldownSec, InpReseedCooldownSec, InpTradeComment,
-                    InpUseEmergencySL, InpTrimSideCooldownSec);
+                    InpUseEmergencySL, InpTrimSideCooldownSec,
+                    InpEnableTrendBias, InpTrendLotMult, InpTrendLotExtra);
 
    g_atrHandle = iATR(_Symbol, InpATR_TF, InpATR_Period);
    if(g_atrHandle == INVALID_HANDLE)
    {
       Print("TM_Equilibrium init failed: invalid ATR handle");
       return INIT_FAILED;
+   }
+
+   if(InpEnableTrendBias)
+   {
+      g_fastEmaHandle = iMA(_Symbol, InpTrendTF, MathMax(2, InpTrendFastEMA), 0, MODE_EMA, PRICE_CLOSE);
+      g_slowEmaHandle = iMA(_Symbol, InpTrendTF, MathMax(3, InpTrendSlowEMA), 0, MODE_EMA, PRICE_CLOSE);
+      if(g_fastEmaHandle == INVALID_HANDLE || g_slowEmaHandle == INVALID_HANDLE)
+      {
+         Print("TM_Equilibrium init failed: invalid Trend EMA handle");
+         return INIT_FAILED;
+      }
    }
 
    g_initBalance = AccountInfoDouble(ACCOUNT_BALANCE);
@@ -448,6 +502,16 @@ void OnDeinit(const int reason)
    {
       IndicatorRelease(g_atrHandle);
       g_atrHandle = INVALID_HANDLE;
+   }
+   if(g_fastEmaHandle != INVALID_HANDLE)
+   {
+      IndicatorRelease(g_fastEmaHandle);
+      g_fastEmaHandle = INVALID_HANDLE;
+   }
+   if(g_slowEmaHandle != INVALID_HANDLE)
+   {
+      IndicatorRelease(g_slowEmaHandle);
+      g_slowEmaHandle = INVALID_HANDLE;
    }
    DumpTesterStats();
    g_logger.Deinit();
@@ -474,6 +538,7 @@ void OnTick()
 
    double spreadPts = (ask - bid) / g_specs.Point;
    double atrM5 = GetCurrentATR();
+   int trendDir = GetTrendDirection(atrM5);
 
    // 1. Snapshot current basket & cycle realized state
    SyncBasketAndCycleState(now);
@@ -487,7 +552,7 @@ void OnTick()
    if(mode == SAFE_HARD_HALTED)
    {
       SyncBasketAndCycleState(now);
-      UpdateHUD(mode, spreadPts, atrM5);
+      UpdateHUD(mode, spreadPts, atrM5, trendDir);
       return;
    }
 
@@ -520,7 +585,7 @@ void OnTick()
    {
       string dualMsg = "";
       int opened = g_dual.ExecuteStep(g_executor, _Symbol, g_specs, g_state, mode, g_safety,
-                                      atrM5, spreadPts, now, g_metrics, dualMsg);
+                                      atrM5, spreadPts, now, g_metrics, dualMsg, trendDir);
       if(opened > 0 && dualMsg != "")
       {
          g_logger.Log(dualMsg);
@@ -528,6 +593,6 @@ void OnTick()
       }
    }
 
-   UpdateHUD(mode, spreadPts, atrM5);
+   UpdateHUD(mode, spreadPts, atrM5, trendDir);
 }
 //+------------------------------------------------------------------+

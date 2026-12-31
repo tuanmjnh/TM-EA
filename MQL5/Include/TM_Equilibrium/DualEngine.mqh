@@ -29,6 +29,9 @@ private:
    int    m_cycleCooldownSec;
    int    m_reseedCooldownSec;
    int    m_trimSideCooldownSec;
+   bool   m_enableTrendBias;
+   double m_trendLotMult;
+   double m_trendLotExtra;
    string m_commentPrefix;
 
    datetime m_lastBasketCloseTime;
@@ -96,6 +99,9 @@ public:
       m_cycleCooldownSec = 10;
       m_reseedCooldownSec = 60;
       m_trimSideCooldownSec = 900;
+      m_enableTrendBias = true;
+      m_trendLotMult = 1.50;
+      m_trendLotExtra = 0.01;
       m_commentPrefix = "TM_EQ";
 
       m_lastBasketCloseTime = 0;
@@ -121,8 +127,11 @@ public:
                   const int cycleCooldownSec,
                   const int reseedCooldownSec,
                   const string commentPrefix,
-                  const bool useEmergencySL = true,
-                  const int trimSideCooldownSec = 900)
+                  const bool useEmergencySL = false,
+                  const int trimSideCooldownSec = 900,
+                  const bool enableTrendBias = true,
+                  const double trendLotMult = 1.50,
+                  const double trendLotExtra = 0.01)
    {
       m_initialLot = initialLot;
       m_autoScaleLot = autoScaleLot;
@@ -140,7 +149,20 @@ public:
       m_cycleCooldownSec = MathMax(0, cycleCooldownSec);
       m_reseedCooldownSec = MathMax(5, reseedCooldownSec);
       m_trimSideCooldownSec = MathMax(0, trimSideCooldownSec);
+      m_enableTrendBias = enableTrendBias;
+      m_trendLotMult = MathMax(1.0, trendLotMult);
+      m_trendLotExtra = MathMax(0.0, trendLotExtra);
       m_commentPrefix = commentPrefix;
+   }
+
+   double ComputeTrendLot(const double baseLot, const CSymbolSpecs &specs) const
+   {
+      if(!m_enableTrendBias)
+         return NormalizeLot(baseLot, specs);
+      double raw = (m_trendLotExtra > 0.0)
+                   ? (baseLot + m_trendLotExtra)
+                   : (baseLot * m_trendLotMult);
+      return NormalizeLot(MathMax(baseLot, raw), specs);
    }
 
    void NotifyBasketClosed(const datetime now)
@@ -178,7 +200,8 @@ public:
                    const double spreadPoints,
                    const datetime now,
                    SEquilibriumMetrics &metrics,
-                   string &logMsg)
+                   string &logMsg,
+                   const int trendDir = 0)
    {
       logMsg = "";
       if(!specs.IsReady() || !specs.TradeAllowed)
@@ -202,7 +225,7 @@ public:
             if(state.netLot > 0.0) // Excess BUY -> open SELL lock
             {
                double sl = ComputeEmergencySL(-1, bid, specs, atrM5);
-               if(executor.OpenSell(symbol, lockLot, sl, 0.0, m_commentPrefix + "_HLOCK", ticket))
+               if(executor.OpenSell(symbol, lockLot, sl, 0.0, m_commentPrefix + "_HLOCK", ticket, !m_useEmergencySL))
                {
                   m_hedgeExecutedForLock = true;
                   metrics.totalTradedLots += lockLot;
@@ -214,7 +237,7 @@ public:
             else // Excess SELL -> open BUY lock
             {
                double sl = ComputeEmergencySL(1, ask, specs, atrM5);
-               if(executor.OpenBuy(symbol, lockLot, sl, 0.0, m_commentPrefix + "_HLOCK", ticket))
+               if(executor.OpenBuy(symbol, lockLot, sl, 0.0, m_commentPrefix + "_HLOCK", ticket, !m_useEmergencySL))
                {
                   m_hedgeExecutedForLock = true;
                   metrics.totalTradedLots += lockLot;
@@ -235,36 +258,41 @@ public:
          return 0;
 
       double baseLot = ComputeBaseLot(specs);
+      double trendLot = ComputeTrendLot(baseLot, specs);
       int opened = 0;
 
-      // 1. Seed Dual-Sided Pair when flat
+      // 1. Seed Dual-Sided Pair when flat (skew toward trend side when enabled)
       if(state.totalOrders == 0 && safetyMode == SAFE_NORMAL)
       {
          if((now - m_lastBasketCloseTime) < m_cycleCooldownSec)
             return 0;
 
+         double buySeedLot  = (m_enableTrendBias && trendDir > 0) ? trendLot : baseLot;
+         double sellSeedLot = (m_enableTrendBias && trendDir < 0) ? trendLot : baseLot;
+
          ulong tBuy = 0, tSell = 0;
          double slBuy = ComputeEmergencySL(1, ask, specs, atrM5);
          double slSell = ComputeEmergencySL(-1, bid, specs, atrM5);
 
-         bool okB = executor.OpenBuy(symbol, baseLot, slBuy, 0.0, m_commentPrefix + "_SEED_B", tBuy);
+         bool okB = executor.OpenBuy(symbol, buySeedLot, slBuy, 0.0, m_commentPrefix + "_SEED_B", tBuy, !m_useEmergencySL);
          if(okB)
          {
             opened++;
             m_lastBuyOpenTime = now;
-            metrics.totalTradedLots += baseLot;
+            metrics.totalTradedLots += buySeedLot;
          }
 
-         bool okS = executor.OpenSell(symbol, baseLot, slSell, 0.0, m_commentPrefix + "_SEED_S", tSell);
+         bool okS = executor.OpenSell(symbol, sellSeedLot, slSell, 0.0, m_commentPrefix + "_SEED_S", tSell, !m_useEmergencySL);
          if(okS)
          {
             opened++;
             m_lastSellOpenTime = now;
-            metrics.totalTradedLots += baseLot;
+            metrics.totalTradedLots += sellSeedLot;
          }
 
          if(opened > 0)
-            logMsg = StringFormat("DUAL_SEED: opened=%d lot=%.2f (B=#%I64u S=#%I64u)", opened, baseLot, tBuy, tSell);
+            logMsg = StringFormat("DUAL_SEED: opened=%d B=%.2f(#%I64u) S=%.2f(#%I64u) trend=%d",
+                                  opened, buySeedLot, tBuy, sellSeedLot, tSell, trendDir);
          return opened;
       }
 
@@ -277,17 +305,19 @@ public:
          if(state.buyCount == 0 && state.sellCount > 0 && (now - m_lastBuyOpenTime) >= m_reseedCooldownSec)
          {
             double reseedLot = (state.sellCount >= 2) ? NormalizeLot(MathMax(baseLot, state.sellLot * 0.5), specs) : baseLot;
+            if(m_enableTrendBias && trendDir > 0)
+               reseedLot = MathMax(reseedLot, trendLot);
             double newNet = (state.buyLot + reseedLot) - state.sellLot;
             if(MathAbs(newNet) <= m_maxImbalanceLot || MathAbs(newNet) < MathAbs(state.netLot))
             {
                ulong tBuy = 0;
                double slBuy = ComputeEmergencySL(1, ask, specs, atrM5);
-               if(executor.OpenBuy(symbol, reseedLot, slBuy, 0.0, m_commentPrefix + "_RESEED_B", tBuy))
+               if(executor.OpenBuy(symbol, reseedLot, slBuy, 0.0, m_commentPrefix + "_RESEED_B", tBuy, !m_useEmergencySL))
                {
                   opened++;
                   m_lastBuyOpenTime = now;
                   metrics.totalTradedLots += reseedLot;
-                  logMsg = StringFormat("RESEED_BUY %.2f lot (#%I64u)", reseedLot, tBuy);
+                  logMsg = StringFormat("RESEED_BUY %.2f lot (#%I64u, trend=%d)", reseedLot, tBuy, trendDir);
                   return opened;
                }
             }
@@ -295,17 +325,19 @@ public:
          if(state.sellCount == 0 && state.buyCount > 0 && (now - m_lastSellOpenTime) >= m_reseedCooldownSec)
          {
             double reseedLot = (state.buyCount >= 2) ? NormalizeLot(MathMax(baseLot, state.buyLot * 0.5), specs) : baseLot;
+            if(m_enableTrendBias && trendDir < 0)
+               reseedLot = MathMax(reseedLot, trendLot);
             double newNet = state.buyLot - (state.sellLot + reseedLot);
             if(MathAbs(newNet) <= m_maxImbalanceLot || MathAbs(newNet) < MathAbs(state.netLot))
             {
                ulong tSell = 0;
                double slSell = ComputeEmergencySL(-1, bid, specs, atrM5);
-               if(executor.OpenSell(symbol, reseedLot, slSell, 0.0, m_commentPrefix + "_RESEED_S", tSell))
+               if(executor.OpenSell(symbol, reseedLot, slSell, 0.0, m_commentPrefix + "_RESEED_S", tSell, !m_useEmergencySL))
                {
                   opened++;
                   m_lastSellOpenTime = now;
                   metrics.totalTradedLots += reseedLot;
-                  logMsg = StringFormat("RESEED_SELL %.2f lot (#%I64u)", reseedLot, tSell);
+                  logMsg = StringFormat("RESEED_SELL %.2f lot (#%I64u, trend=%d)", reseedLot, tSell, trendDir);
                   return opened;
                }
             }
@@ -326,11 +358,11 @@ public:
       {
          double nextLot = NormalizeLot(baseLot * MathPow(m_lotMult, state.buyCount), specs);
          double newNet = (state.buyLot + nextLot) - state.sellLot;
-         if(newNet <= m_maxImbalanceLot)
+         if(MathAbs(newNet) <= m_maxImbalanceLot || MathAbs(newNet) < MathAbs(state.netLot))
          {
             ulong tBuy = 0;
             double slBuy = ComputeEmergencySL(1, ask, specs, atrM5);
-            if(executor.OpenBuy(symbol, nextLot, slBuy, 0.0, m_commentPrefix + "_GRID_B", tBuy))
+            if(executor.OpenBuy(symbol, nextLot, slBuy, 0.0, m_commentPrefix + "_GRID_B", tBuy, !m_useEmergencySL))
             {
                opened++;
                m_lastBuyOpenTime = now;
@@ -349,11 +381,11 @@ public:
       {
          double nextLot = NormalizeLot(baseLot * MathPow(m_lotMult, state.sellCount), specs);
          double newNet = state.buyLot - (state.sellLot + nextLot);
-         if(MathAbs(newNet) <= m_maxImbalanceLot)
+         if(MathAbs(newNet) <= m_maxImbalanceLot || MathAbs(newNet) < MathAbs(state.netLot))
          {
             ulong tSell = 0;
             double slSell = ComputeEmergencySL(-1, bid, specs, atrM5);
-            if(executor.OpenSell(symbol, nextLot, slSell, 0.0, m_commentPrefix + "_GRID_S", tSell))
+            if(executor.OpenSell(symbol, nextLot, slSell, 0.0, m_commentPrefix + "_GRID_S", tSell, !m_useEmergencySL))
             {
                opened++;
                m_lastSellOpenTime = now;
