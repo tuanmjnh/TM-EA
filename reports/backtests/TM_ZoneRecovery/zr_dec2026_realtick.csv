@@ -1,0 +1,2 @@
+Expert,Symbol,InitBalance,FinalBalance,NetProfit,OpenEnd,ProfitFactor,ClosedDeals,WinRatePct,MaxDDPct,MaxConsecLoss,TotalTradedLots,CyclesClosed,MaxLevelReached,BasketStops
+TM_ZoneRecovery,XAUUSD,5000.00,2999.97,-2000.03,0.00,0.788,577,73.66,40.49,2,14.35,367,5,6
