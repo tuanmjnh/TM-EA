@@ -22,6 +22,8 @@ private:
    double m_minPairMoney;
    int    m_minOrdersForPair;
    bool   m_useCloseBy;
+   int    m_staleOrderHours;
+   double m_staleTrimFloorMoney;
 
    double GetBasketTarget(const double balance) const
    {
@@ -49,6 +51,8 @@ public:
       m_minPairMoney = 1.0;
       m_minOrdersForPair = 3;
       m_useCloseBy = true;
+      m_staleOrderHours = 48;
+      m_staleTrimFloorMoney = -1.0;
    }
 
    void Configure(const int magicNumber,
@@ -62,7 +66,9 @@ public:
                   const double pairTargetPct,
                   const double minPairMoney,
                   const int minOrdersForPair,
-                  const bool useCloseBy)
+                  const bool useCloseBy,
+                  const int staleOrderHours = 48,
+                  const double staleTrimFloorMoney = -1.0)
    {
       m_trade.SetExpertMagicNumber(magicNumber);
       m_trade.SetDeviationInPoints(deviationPts);
@@ -78,17 +84,20 @@ public:
       m_minPairMoney = minPairMoney;
       m_minOrdersForPair = MathMax(2, minOrdersForPair);
       m_useCloseBy = useCloseBy;
+      m_staleOrderHours = MathMax(0, staleOrderHours);
+      m_staleTrimFloorMoney = staleTrimFloorMoney;
    }
 
    // Returns: 0 = no action, 1 = pair balanced / trimmed, 2 = full basket closed
-   // trimmedSide: 0 = none, 1 = BUY loser trimmed via REALIZED_TRIM, -1 = SELL loser trimmed
+   // trimmedSide: 0 = none, 1 = BUY loser trimmed via REALIZED/STALE_TRIM, -1 = SELL loser trimmed
    int TryBalanceAndTakeProfit(CTradeExecutor &executor,
                                  const string symbol,
                                  const SBasketState &state,
                                  const ESafetyMode safetyMode,
                                  SEquilibriumMetrics &metrics,
                                  string &actionDesc,
-                                 int &trimmedSide)
+                                 int &trimmedSide,
+                                 const datetime serverNow = 0)
    {
       actionDesc = "";
       trimmedSide = 0;
@@ -96,11 +105,10 @@ public:
          return 0;
 
       double balance = AccountInfoDouble(ACCOUNT_BALANCE);
+      bool escapeMode = (safetyMode == SAFE_SOFT_DD || safetyMode == SAFE_HEDGE_LOCKED || state.totalOrders >= 5);
 
-      // 1. Full Cycle Net Profit Close (Realized winners in cycle + open floating >= basketTarget)
-      double basketTarget = GetBasketTarget(balance);
-      if(safetyMode == SAFE_SOFT_DD || safetyMode == SAFE_HEDGE_LOCKED)
-         basketTarget = MathMax(0.0, GetPairTarget(balance));
+      // 1. Full Cycle Net Profit Close (Break-Even Escape when stressed or >=5 orders)
+      double basketTarget = escapeMode ? 0.0 : GetBasketTarget(balance);
 
       if(state.totalOrders >= 1 && state.cycleNetProfit >= basketTarget)
       {
@@ -110,24 +118,57 @@ public:
          if(closed > 0)
          {
             metrics.cyclesClosed++;
-            actionDesc = StringFormat("CYCLE_CLOSE: Closed %d orders | Open=%.2f + Realized=%.2f = Net=%.2f (Target=%.2f)",
+            actionDesc = StringFormat("CYCLE_CLOSE%s: Closed %d orders | Open=%.2f + Realized=%.2f = Net=%.2f (Target=%.2f)",
+                                      escapeMode ? "(BE_ESCAPE)" : "",
                                       closed, openPnL, state.cycleRealized, closedCyclePnL, basketTarget);
             return 2;
          }
       }
 
-      // 2. Realized-Pool Loser Trimming (use banked cycle profits to delete worst stuck loser early)
-      double pairTarget = GetPairTarget(balance);
+      // 2. Realized-Pool Loser Trimming (Break-Even Escape when stressed or >=5 orders)
+      double pairTarget = escapeMode ? 0.0 : GetPairTarget(balance);
       int worstOnlyIdx = -1;
       double worstOnlyProfit = 0.0;
+      int staleIdx = -1;
+      datetime oldestOpen = 0;
+      int staleSec = m_staleOrderHours * 3600;
       for(int i = 0; i < state.totalOrders; i++)
       {
-         if(state.orders[i].netProfit < worstOnlyProfit)
+         double np = state.orders[i].netProfit;
+         if(np < worstOnlyProfit)
          {
-            worstOnlyProfit = state.orders[i].netProfit;
+            worstOnlyProfit = np;
             worstOnlyIdx = i;
          }
+         if(m_staleOrderHours > 0 && serverNow > 0 && np < 0.0 &&
+            (serverNow - state.orders[i].openTime) >= staleSec)
+         {
+            if(staleIdx == -1 || state.orders[i].openTime < oldestOpen)
+            {
+               oldestOpen = state.orders[i].openTime;
+               staleIdx = i;
+            }
+         }
       }
+
+      // 2a. Priority Stale-Order Trim (free stuck orders older than StaleOrderHours)
+      if(m_enablePairBalancing && staleIdx != -1 && state.cycleRealized > 0.0)
+      {
+         SBasketOrder sLoser = state.orders[staleIdx];
+         if(state.cycleRealized + sLoser.netProfit >= m_staleTrimFloorMoney)
+         {
+            if(m_trade.PositionClose(sLoser.ticket))
+            {
+               metrics.pairsBalanced++;
+               trimmedSide = (sLoser.type == POSITION_TYPE_BUY) ? 1 : -1;
+               actionDesc = StringFormat("STALE_TRIM (%dh): Closed loser #%I64u (%.2f) via cycleRealized (+%.2f)",
+                                         (int)((serverNow - sLoser.openTime) / 3600),
+                                         sLoser.ticket, sLoser.netProfit, state.cycleRealized);
+               return 1;
+            }
+         }
+      }
+
       if(m_enablePairBalancing && worstOnlyIdx != -1 && state.cycleRealized > pairTarget)
       {
          SBasketOrder wLoser = state.orders[worstOnlyIdx];

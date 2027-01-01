@@ -1,0 +1,2 @@
+Expert,Symbol,InitBalance,FinalBalance,NetProfit,ProfitFactor,ClosedDeals,WinRatePct,MaxDDPct,MaxConsecLoss,TotalTradedLots,CyclesClosed,PairsBalanced,SLMoves,HedgeLocks,HardStops
+TM_Equilibrium,XAUUSD,5000.00,62600.82,57600.82,1.299,74012,71.08,17.14,27,949.40,2072,18184,131304,1,1

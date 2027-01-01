@@ -6,8 +6,8 @@
 //+------------------------------------------------------------------+
 #property copyright "TM-EA"
 #property link      "https://github.com/TM-EA"
-#property version   "1.23"
-#property description "TM_Equilibrium - Trend-Biased Dual Pair + Auto-SL Profit Ratchet + Order Balancer + Global/Daily DD Guard"
+#property version   "1.30"
+#property description "TM_Equilibrium - Trend-Biased Dual Pair + Auto-SL + Auto-Unwind HedgeLock + StaleOrderTrim"
 #property strict
 
 #include "..\Include\TM_EA\SymbolSpecs.mqh"
@@ -84,6 +84,8 @@ input double          InpPairTargetPct        = 0.04;      // Min Net Profit (% 
 input double          InpMinPairMoney         = 2.0;       // Min Floor for Pair Close (USC/USD)
 input int             InpMinOrdersForPair     = 3;         // Min total open orders before Pair Balancing
 input bool            InpUseCloseBy           = true;      // Use PositionCloseBy for opposite equal-lot pairs
+input int             InpStaleOrderHours      = 48;        // Trim stuck losing orders older than N hours (0 = off)
+input double          InpStaleTrimFloorMoney  = -1.0;      // Min net after stale trim via cycleRealized (e.g. -1.0)
 
 input group "=== 3-TIER SAFETY & CIRCUIT BREAKERS ==="
 input int             InpMaxSpreadPoints      = 500;       // Max allowed spread (canonical 3-digit pts: 500 = $0.50)
@@ -245,7 +247,7 @@ string SafetyModeName(const ESafetyMode mode)
    return "UNKNOWN";
 }
 
-#define TM_EQ_VERSION "1.23"
+#define TM_EQ_VERSION "1.30"
 #define TM_EQ_VER_OBJ "TM_EQ_VER_LABEL"
 
 void CreateVersionLabel()
@@ -397,8 +399,8 @@ void DumpTesterStats()
    }
 
    g_logger.Log(StringFormat(
-      "TESTER SUMMARY | Net=%.2f PF=%.3f Deals=%d WR=%.1f%% MaxDD=%.2f%% TradedLots=%.2f Cycles=%d Pairs=%d SLMoves=%d HedgeLocks=%d HardStops=%d",
-      netProfit, pf, closedDeals, winRate, g_metrics.maxDrawdownPct, totalTradedVol,
+      "TESTER SUMMARY | Net=%.2f OpenEnd=%.2f PF=%.3f Deals=%d WR=%.1f%% MaxDD=%.2f%% TradedLots=%.2f Cycles=%d Pairs=%d SLMoves=%d HedgeLocks=%d HardStops=%d",
+      netProfit, g_state.totalProfit, pf, closedDeals, winRate, g_metrics.maxDrawdownPct, totalTradedVol,
       g_metrics.cyclesClosed, g_metrics.pairsBalanced, g_metrics.slMovesCount,
       g_metrics.hedgeLocksTriggered, g_metrics.hardStopsTriggered
    ));
@@ -454,7 +456,8 @@ int OnInit()
    g_balancer.Configure(InpMagicNumber, effDeviationPts, g_executor.GetSelectedFilling(),
                         InpUsePctTarget, InpBasketTargetPct, InpBasketTargetMoney, InpMinBasketMoney,
                         InpEnablePairBalancing, InpPairTargetPct, InpMinPairMoney,
-                        InpMinOrdersForPair, InpUseCloseBy);
+                        InpMinOrdersForPair, InpUseCloseBy,
+                        InpStaleOrderHours, InpStaleTrimFloorMoney);
 
    g_dual.Configure(InpInitialLot, InpAutoScaleLot, InpCapitalPerMinLot,
                     InpLotMultiplier, InpMaxLotPerOrder, InpMaxOrdersPerSide, InpMaxImbalanceLot,
@@ -562,7 +565,7 @@ void OnTick()
    // 4. Order Balancing & Cycle Net Take Profit
    string balanceMsg = "";
    int trimmedSide = 0;
-   int balRes = g_balancer.TryBalanceAndTakeProfit(g_executor, _Symbol, g_state, mode, g_metrics, balanceMsg, trimmedSide);
+   int balRes = g_balancer.TryBalanceAndTakeProfit(g_executor, _Symbol, g_state, mode, g_metrics, balanceMsg, trimmedSide, now);
    if(balRes > 0)
    {
       g_logger.Log(balanceMsg);

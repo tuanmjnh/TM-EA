@@ -250,6 +250,16 @@ public:
       }
 
       // Tier 2: Hedge Lock -> Flag mode for DualEngine to neutralize net delta
+      // Auto-unwind once DD recovers below SoftDD (prevents permanent freeze)
+      if(m_hedgeLocked && basketDDPct < m_softDDPct)
+      {
+         m_hedgeLocked = false;
+         m_mode = SAFE_NORMAL;
+         eventMsg = StringFormat("TIER-2 HEDGE LOCK UNWOUND (DD=%.2f%% < SoftDD=%.2f%%)",
+                                 basketDDPct, m_softDDPct);
+         return SAFE_NORMAL;
+      }
+
       if(basketDDPct >= m_hedgeLockDDPct || m_hedgeLocked)
       {
          if(!m_hedgeLocked)
